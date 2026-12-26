@@ -1,6 +1,6 @@
 """Rover simulator and bench protocol reference. Time is monotonic ms.
 
-No hardware I/O. STM32H723 peripheral drivers still need to be implemented.
+No hardware I/O. STM32G0B1 peripheral drivers still need to be implemented.
 """
 import math
 import struct

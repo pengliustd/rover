@@ -38,8 +38,15 @@ def positive(x, zero=False):
 def assess(c):
     questions, issues, notes = [], [], []
     results = {}
-    if c.get("platform","h723")!="h723":
-        issues.append("当前工程仅支持 platform=h723，其他主控需重做接口和电路评审。")
+    if c.get("platform","g0b1")!="g0b1":
+        issues.append("当前工程仅支持 platform=g0b1，其他主控需重做接口和电路评审。")
+    can = c.get("can", {})
+    if not isinstance(can,dict):
+        issues.append("can 应为包含 bus、nodes、bitrate 和 protocol 的配置对象。")
+        can = {}
+    bus = can.get("bus", 1)
+    if type(bus) is not int or bus not in (1,2):
+        issues.append("STM32G0B1 仅有两路原生 FDCAN，请将 can.bus 设为 1 或 2。")
     levels=(3.3,5)
     volts="3.3 V 或 5 V"
     mode=c.get("mode")
@@ -71,6 +78,10 @@ def assess(c):
         if "wheel_rpm" in (c.get("feedback") or []) or c.get("encoder"):
             if enc.get("type")=="AB" and enc.get("level_v") in levels and positive(enc.get("counts_per_rev")):
                 notes.append(f"P01 · {enc['level_v']} V AB 编码器候选，先核对四倍频后的每轮计数和最高边沿率。")
+                if positive(c.get("rated_wheel_rpm")):
+                    hz=c["rated_wheel_rpm"]*enc["counts_per_rev"]/60
+                    results.update(encoder_rated_edges_hz_per_wheel=hz,encoder_rated_edges_hz_all=4*hz)
+                    notes.append("边沿率按额定轮速及轮端四倍频计数估算。另用最高空载转速核对定时器滤波和计数器回绕。")
                 if enc["level_v"]==5:
                     notes.append("5 V 编码器须核对输出类型、主控各输入脚的 5 V 耐受和 R29 供电选择。未核实前禁止接入 5 V 信号。")
             else:
@@ -79,7 +90,9 @@ def assess(c):
             if f in (c.get("feedback") or []):
                 issues.append("PWM 排针无驱动器 "+f+" 回传，需附加采集或改用有反馈协议。")
     elif mode in ("can","uart"):
-        spec=c.get(mode) or {}
+        spec=can if mode=="can" else c.get("uart")
+        if not isinstance(spec,dict):
+            spec={}
         ids=spec.get("nodes" if mode=="can" else "channels",[])
         if not isinstance(ids,list) or len(ids)!=4 or not all(type(i)==int and 1<=i<=127 for i in ids) or len(set(ids))!=4:
             issues.append("FL/FR/RL/RR 必须各有唯一节点或通道，样例范围 1~127。")
@@ -89,7 +102,12 @@ def assess(c):
             issues.append("当前接口仅适合 3.3 V TTL、8N1、有明确波特率的多通道驱动。")
         if mode=="can" and (spec.get("bitrate") not in (125000,250000,500000,1000000)
                             or spec.get("data_bitrate") not in (None,2000000,5000000)):
-            issues.append("80 MHz 内核时钟下 FDCAN 位时序覆盖仲裁段 125k、250k、500k、1M 与数据段 2M、5M，其他速率需重新计算并验证。")
+            issues.append("当前 FDCAN 位时序覆盖仲裁段 125k、250k、500k、1M 与数据段 2M、5M，其他速率需重新计算并验证。")
+        if mode=="can" and type(bus) is int and bus in (1,2):
+            notes.append(f"四轮共用 CAN{bus}（J{bus+3}），节点号按 FL、FR、RL、RR 排列。JP{bus} 只在本板位于该总线末端时接通。")
+            notes.append("P07 · 每路 FDCAN 的两个接收 FIFO 各容纳 3 帧。四轮集中回报须配置过滤、及时出队并检查丢帧。")
+            if spec.get("data_bitrate"):
+                notes.append("数据段速率仅适用于支持 CAN FD 位速率切换的全网节点，bench-v1 短帧模拟不验证高速物理链路。")
         notes.append("须按驱动手册逐项确认反馈能力。bench-v1 仅用于协议联调。")
     elif mode:
         issues.append("mode 应为 can、uart 或 pwm。")
@@ -126,8 +144,10 @@ def assess(c):
             add=sum(v for k,v in amounts.items() if k not in c["reused"])
             total=add+(0 if "dock" in c["reused"] else dock)
             results.update(chassis_cny=sum(amounts.values()),dock_cny=dock,additional_cny=add,with_debug_cny=total)
-            if positive(c.get("budget_cny"),True) and total>c["budget_cny"]:
-                issues.append("含调试底板的新增预算不足，先核对复用项和报价。")
+            if positive(c.get("budget_cny"),True):
+                results["budget_remaining_cny"]=c["budget_cny"]-total
+                if total>c["budget_cny"]:
+                    issues.append("含调试底板的新增预算不足，先核对复用项和报价。")
     else:
         questions.append("补齐整车和调试底板的数量及单价估算。")
     return dict(questions=questions,issues=issues,notes=notes,
@@ -152,7 +172,7 @@ def summary(c):
         lines+=["## 核算","","|项目|估算值|","|---|---:|"]+[f"|{k}|{v}|" for k,v in a["calculated"].items()]
     if a["questions"] and not c.get("mode"):
         return "\n".join(lines)+"\n"
-    core=("|主控|STM32H723VGT6，三路 FDCAN 共享 10 KB 报文 RAM|STM32G474RET6 同为三路 FDCAN，每路固定 848 字节，换用需改板|",
+    core=("|主控|STM32G0B1VET6，LQFP100，512 KB Flash，两路原生 FDCAN|同封装 VCT6 容量 256 KB。换用前核对固件空间、订货号、引脚和报价|",
           "|车身运动|LSM6DS3TR-C 走 SPI|可评估 ICM-42688-P，替换前核对引脚、焊盘、价格和寄存器|",
           "|输入监测|INA226 加四端分流器，适用于当前低压范围|高压可评估 INA228，须复核封装、引脚、量程和寄存器|")
     lines+=["","## 候选方案","",f"当前驱动候选为 {c.get('driver') or '待定'}。只在电机类型、接口和电气额定值都匹配时考虑复用。",

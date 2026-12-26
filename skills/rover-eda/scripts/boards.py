@@ -1,5 +1,7 @@
-"""Rover core contract. STM32H723VGT6, four copper layers. mm, top view, +Y up, angles CCW in 90 degree steps."""
+"""Rover core contract. STM32G0B1VET6, four copper layers. mm, top view, +Y up, angles CCW in 90 degree steps."""
 import hashlib,json
+import g0
+from g0 import MCU, FREE
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -82,26 +84,15 @@ def extent(p,margin=.25):
             u,v=turn(*q,p.angle); X.append(p.xy[0]+u); Y.append(p.xy[1]+v)
     return min(X)-margin,min(Y)-margin,max(X)+margin,max(Y)+margin
 
-# MCU pin number: (name, net). Functions checked against ST STM32_open_pin_data 45c0459.
-MCU={1:"PE2 IMU_SCK",2:"PE3 IMU_INT",3:"PE4 IMU_CS",4:"PE5 IMU_MISO",5:"PE6 IMU_MOSI",6:"VBAT 3V3",10:"VSS GND",11:"VDD 3V3",
-     12:"PH0 XIN",13:"PH1 XOUT",14:"NRST NRST",15:"PC0 ADC_5V",19:"VSSA GND",20:"VREF+ 3V3A",21:"VDDA 3V3A",
-     22:"PA0 M_UA_TX",23:"PA1 M_UA_RX",24:"PA2 M_HOST_TX",25:"PA3 M_HOST_RX",26:"VSS GND",27:"VDD 3V3",
-     38:"PE8 M_DIR_FL",39:"PE9 M_PWM_FL",40:"PE10 M_DIR_RL",41:"PE11 M_PWM_RL",42:"PE12 M_DIR_FR",43:"PE13 M_PWM_FR",
-     44:"PE14 M_PWM_RR",45:"PE15 M_DIR_RR",46:"PB10 MOTOR_EN_N",47:"PB11 PWM_OE_N",48:"VCAP VCAP1",49:"VSS GND",50:"VDD 3V3",
-     51:"PB12 CAN2_RX",52:"PB13 CAN2_TX",59:"PD12 CAN3_RX",60:"PD13 CAN3_TX",61:"PD14 LED_RUN",62:"PD15 LED_ERR",
-     63:"PC6 M_ENC_RR_A",64:"PC7 M_ENC_RR_B",70:"PA11 USB_DM",71:"PA12 USB_DP",72:"PA13 SWDIO",73:"VCAP VCAP2",74:"VSS GND",75:"VDD 3V3",
-     76:"PA14 SWCLK",77:"PA15 M_ENC_FR_A",78:"PC10 M_UB_TX",79:"PC11 M_UB_RX",81:"PD0 CAN1_RX",82:"PD1 CAN1_TX",
-     89:"PB3 M_ENC_FR_B",90:"PB4 M_ENC_RL_A",91:"PB5 M_ENC_RL_B",92:"PB6 M_ENC_FL_A",93:"PB7 M_ENC_FL_B",94:"BOOT0 BOOT0",
-     95:"PB8 I2C_SCL",96:"PB9 I2C_SDA",97:"PE0 INA_ALERT",99:"VSS GND",100:"VDD 3V3"}
-FREE={7:"PC13",8:"PC14",9:"PC15",16:"PC1",17:"PC2_C",18:"PC3_C",28:"PA4",29:"PA5",30:"PA6",31:"PA7",32:"PC4",33:"PC5",34:"PB0",35:"PB1",
-      36:"PB2",37:"PE7",53:"PB14",54:"PB15",55:"PD8",56:"PD9",57:"PD10",58:"PD11",65:"PC8",66:"PC9",67:"PA8",68:"PA9",69:"PA10",80:"PC12",
-      83:"PD2",84:"PD3",85:"PD4",86:"PD5",87:"PD6",88:"PD7",98:"PE1"}
+# Index by physical port. Keep the other connector and component designators stable.
+CAN_PORTS=((1,49),(2,37.5))
 
 def core():
+    g0.check()
     P=[]
     def add(ref,value,package,x,y,angle,names,nets,**k):
         P.append(Part(ref,value,package,(x,y),angle,[(a,"" if b=="-" else b) for a,b in zip(names.split(),nets.split(),strict=True)],**k))
-    P.append(Part("U1","STM32H723VGT6","LQFP100",(50,40),0,[tuple(MCU[i].split()) if i in MCU else (FREE[i],"") for i in range(1,101)],lcsc="C730142"))
+    P.append(Part("U1",g0.PART,"LQFP100",(50,40),0,[tuple(MCU[i].split()) if i in MCU else (FREE[i],"") for i in range(1,101)],lcsc=g0.LCSC))
     add("J1","Header-down 1x4","HDR4",*HEADER,0,"GND TX_CORE RX_CORE GND"," ".join(HOST),locked=True)
     # Power entry, ideal-diode OR, 3V3 buck
     add("J2","5V IN","XH2",3.4,25.5,90,"5V GND","5V_IN GND")
@@ -115,17 +106,20 @@ def core():
     add("L1","2.2uH","IND4030",31.6,26,0,"1 2","SW 3V3")
     add("C6","22uF","C0805",36.2,27.2,0,"1 2","3V3 GND"); add("C7","22uF","C0805",36.2,24.8,0,"1 2","3V3 GND")
     add("R1","100k 1%","R0603",28.6,21.6,180,"1 2","3V3 FB"); add("R2","22k 1%","R0603",25,21.6,180,"1 2","FB GND")
-    # MCU support
-    for r,x,y,a in (("C9",39.3,42.3,90),("C10",43.6,29.4,180),("C13",57.6,30,0),("C12",60.7,46.95,0),("C11",43.4,50.6,0)):
-        add(r,"100nF","C0603",x,y,a,"1 2","3V3 GND")
-    add("C14","10uF","C0805",39.4,30.4,0,"1 2","3V3 GND")
-    add("C15","2.2uF","C0603",55.55,29.3,270,"1 2","VCAP1 GND"); add("C16","2.2uF","C0603",60.7,45.35,0,"1 2","VCAP2 GND")
-    add("C17","1uF","C0603",37.9,35.2,90,"1 2","3V3A GND"); add("C18","100nF","C0603",39.6,36,90,"1 2","3V3A GND")
-    add("FB1","600R@100MHz","R0603",36.6,32.6,0,"1 2","3V3 3V3A")
-    add("Y1","25MHz","XTAL3225",36.2,40.3,0,"1 G 3 G","XOUT GND XIN GND")
-    add("C20","12pF","C0603",36.2,42.95,180,"1 2","XIN GND"); add("C21","12pF","C0603",35.9,37.6,0,"1 2","XOUT GND")
-    add("SW1","RESET","TS1187A",5.3,47.5,90,"1 1 2 2","NRST NRST GND GND"); add("C19","100nF","C0603",10.6,47.5,90,"1 2","NRST GND")
-    add("SW2","BOOT","TS1187A",5.3,38.5,90,"1 1 2 2","BOOT0 BOOT0 3V3 3V3"); add("R4","10k","R0603",10.6,38.5,90,"1 2","BOOT0 GND")
+    # DS13560 fig. 15. VDD/VDDA and VDDIO2 share the same rail. No VCAP pins.
+    for r,x,y,a,value,net in (
+            ("C9",39.95,39.75,270,"100nF","3V3"),("C14",38.73,39.78,270,"4.7uF","3V3"),
+            ("C11",60.25,40.25,270,"100nF","3V3"),("C12",61.8,40.25,270,"4.7uF","3V3"),
+            ("C10",40.1,43.9,180,"100nF","3V3"),
+            ("C18",39.61,42.15,180,"100nF","3V3A"),("C17",37.43,42.5,90,"1uF","3V3A")):
+        add(r,value,"C0603",x,y,a,"1 2",net+" GND")
+    add("FB1","0R","R0603",35.4,42.35,0,"1 2","3V3 3V3A")
+    add("Y1","25MHz","XTAL3225",36.2,37.8,0,"1 G 3 G","XOUT GND XIN GND")
+    add("C20","12pF","C0603",36.2,40.45,180,"1 2","XIN GND")
+    add("C21","12pF","C0603",35.9,35.1,0,"1 2","XOUT GND")
+    # PA14 doubles as BOOT0 and SWCLK. Keep SWD free of switches and strong pulls.
+    add("SW1","RESET","TS1187A",5.3,47.5,90,"1 1 2 2","NRST NRST GND GND")
+    add("C19","100nF","C0603",39.8,35.1,180,"1 2","NRST GND")
     add("R22","10k 1%","R0603",26.8,33,0,"1 2","5V ADC_5V"); add("R23","10k 1%","R0603",30.4,33,0,"1 2","ADC_5V GND"); add("C38","100nF","C0603",30.4,34.7,0,"1 2","ADC_5V GND")
     # Motion and input power sensing
     add("U5","LSM6DS3TR-C","LGA14",31.5,45.6,270,"SDO SDX SCX INT1 VDDIO GND GND VDD INT2 NC NC CS SCL SDA",
@@ -141,8 +135,9 @@ def core():
     add("C24","100nF","C0603",15.6,63.6,0,"1 2","3V3 GND")
     for r,v,y,n in (("R13","4k7",62.6,"I2C_SCL"),("R14","4k7",60.9,"I2C_SDA"),("R15","10k",59.2,"INA_ALERT")):
         add(r,v,"R0603",23,y,0,"1 2",n+" 3V3")
-    # Three independent CAN FD ports
-    for i,(y,u) in enumerate(((49,"U7"),(37.5,"U8"),(26,"U9")),1):
+    # Independent physical buses, each shared by multiple addressed nodes.
+    for i,y in CAN_PORTS:
+        u=f"U{6+i}"
         n=f"CAN{i}_"
         add(u,"TJA1051T/3","SOIC8",78.5,y,0,"TXD GND VCC RXD VIO CANL CANH S",f"{n}TX GND 5V {n}RX 3V3 {n}L {n}H GND",lcsc="C38695")
         add(f"C{26+i}","100nF","C0603",73.2,y,90,"1 2","5V GND"); add(f"C{29+i}","100nF","C0603",83.7,y-2.5,0,"1 2","3V3 GND")
@@ -209,15 +204,21 @@ def hand():
        ("SH_P",1,.25,[(10.825,58),(12.27,58),(12.5,58.225),(13.4,58.225),(14.175,59),(14.8,59)]),
        ("SH_N",1,.25,[(10.825,60),(12.27,60),(12.5,59.775),(13.4,59.775),(13.675,59.5),(14.8,59.5)]),
        ("SENSE_P",1,1,[(3.4,57.5),(5.6,55.3),(8,55)]),
-       ("XIN",1,.2,[(42.325,40.5),(39,40.5),(38.35,41.15),(37.3,41.15)]),("XIN",1,.2,[(37.3,41.15),(37.3,42.8),(37,42.95)]),
-       ("XOUT",1,.2,[(42.325,40),(39.9,40),(38.4,38.5),(35.9,38.5),(35.1,39.3)]),("XOUT",1,.2,[(35.1,39.45),(35.1,37.6)]),
+       # Route VREF+ through the 100 nF and 1 uF pair without changing layers.
+       ("3V3",1,.2,[(42.325,41),(41.48,41),(41.2,41.28),(41.2,42.85),(40.875,43.175),(40.875,43.9)]),
+       ("3V3A",1,.2,[(42.325,40.5),(41.33,40.5),(40.8,41.03),(40.8,41.735),(40.385,42.15)]),
+       ("3V3A",1,.25,[(40.385,42.15),(40.385,41.325),(37.83,41.325),(37.43,41.725),(36.85,41.725),(36.225,42.35)]),
+       ("XIN",1,.2,[(42.325,39),(41.35,39),(40.55,38.2),(38.1,38.2),(37.65,38.65),(37.3,38.65)]),
+       ("XIN",1,.2,[(37.3,38.65),(37.3,40.125),(36.975,40.45)]),
+       ("XOUT",1,.2,[(42.325,38.5),(41.45,38.5),(38.95,36),(35.9,36),(35.1,36.8)]),
+       ("XOUT",1,.2,[(35.1,36.95),(35.1,35.1)]),
        ("VBUS",1,.5,[(92.355,63.45),(91.55,63.45),(90.1,64.9),(82.9,64.9),(81.4,63.4)]),("VBUS",1,.4,[(81.375,63.4),(80.65,62.675),(80.65,61.5)]),
        ("ENC_S",1,.8,[(72.2,65.6),(74.6,65.6)]),("ENC_V",1,1,[(69.4,65.6),(67.95,65.6)]),("ENC_V",1,.8,[(67.95,65.6),(67.95,67.9)]),("ENC_V",1,.8,[(67.5,67.9),(68.4,67.9)]),("ENC_V",2,.8,[(68.4,67.9),(22.8,67.9)])]
     v=[("5V",17.8,27.75),("5V",17.8,28.65),("5V",17,28.2),("5V",17.8,20.2),("5V",17.8,21),("5V",25.4,29.7),("5V",26.3,29.7),("5V",28.1375,22.95),
        ("GND",27,25),("GND",23.5,29.6),("GND",24.4,29.6),("GND",10.2,18.8),("GND",11,18.8),
        ("3V3",33.8,28.5),("3V3",34.6,28.5),("3V3",33.8,29.3),("3V3",34.6,29.3),("ENC_V",67.5,67.9),("ENC_V",68.4,67.9)]
     t+=[("ENC_V",2,.8,[(x,67.9),(x,71.6)]) for x in (22.8,37.2,51.6,66)]
-    for i,y in enumerate((49,37.5,26),1):
+    for i,y in CAN_PORTS:
         h,l=f"CAN{i}_H",f"CAN{i}_L"
         t+=[(h,1,.25,[(80.975,y+.635),(89.15,y+.635),(90.0625,y+1.5475),(93.6475,y+1.5475),(94.6,y+2.5),(96.6,y+2.5)]),(h,1,.25,[(84.93,y+4.3),(84.93,y+.635)]),
             (l,1,.25,[(80.975,y-.635),(86.9,y-.635),(86.9675,y-.7025),(87.5,y-.7025),(89.0825,y-.7025),(89.435,y-.35),(90.0625,y-.35),(94.25,y-.35),(94.6,y),(96.6,y)]),(f"TERM{i}",1,.3,[(87.47,y+4.3),(87.47,y+2.2225)]),
@@ -231,14 +232,14 @@ def hand():
     return t,v
 
 # Same-layer links that must exist even though both ends also reach a plane.
-LINKS=[("U1.11","C9.1"),("U1.10","C9.2"),("U1.27","C10.1"),("U1.26","C10.2"),("U1.50","C13.1"),("U1.75","C12.1"),("U1.100","C11.1"),("U1.99","C11.2"),
-       ("U1.19","C18.2"),("U4.1","C34.1"),("U6.6","C24.1")]
+LINKS=[("U1.13","C9.1"),("U1.14","C9.2"),
+       ("U1.63","C11.2"),("U1.64","C11.1"),("U4.1","C34.1"),("U6.6","C24.1")]
 # Links that also share one plane via: supply from another zone, or neighbours with no room for two holes.
-JOINS=[("U5.6","U5.7"),("U7.5","C30.1"),("U8.5","C31.1"),("U9.5","C32.1")]
+JOINS=[("U5.6","U5.7"),("U7.5","C30.1"),("U8.5","C31.1")]
 # Keep foreign nets off L1 around the switching node. (layer,x0,y0,x1,y1,allowed nets)
 # The second entry keeps tracks and vias out from under the IMU body.
 KEEPOUT=[(1,24.8,22.9,33.9,28.6,{"5V","GND","SW","3V3","FB"}),(1,30.95,44.85,32.05,46.35,set()),(2,30.7,44.6,32.3,46.6,set())]
-POWER={"GND","3V3","5V","3V3A","VBUS","ENC_S","ENC_V","PWM_V","VCAP1","VCAP2","3V3_IMU","5V_F"}
+POWER={"GND","3V3","5V","3V3A","VBUS","ENC_S","ENC_V","PWM_V","3V3_IMU","5V_F"}
 # Do not let L4 signals cross the L3 supply split. Use L1 over solid L2 there.
 SPLIT_GAPS=[(13,.5,13.5,31.5),(13,31,29.9,31.5),(29.4,22.7,29.9,31.5),
             (29.4,22.7,70.6,23.2),(70.1,22.7,70.6,67.8),(70.1,67.3,99.5,67.8)]
@@ -269,7 +270,7 @@ def dock():
     for i,(n,x,y) in enumerate((("HOST_TX",46,12),("HOST_RX",54,12),("GND",58,12),("3V3",128.4,55.6)),1): add(f"TP{i}",n,"TP15",x,y,0,"1",n,fit=False)
     return DOCK_SIZE,HOLES,P
 DOCK_BULK=dict(C1=2,C2=1,TP3=2)
-BULK=dict(C1=2,C2=3,C3=3,C5=2,C6=3,C7=3,C14=2,D1=3,D5=3,C36=2,U2=1,L1=2,C15=2,C16=2,C17=1,C39=1,C37=1)
+BULK=dict(C1=2,C2=3,C3=3,C5=2,C6=3,C7=3,C14=1,C12=1,D1=3,D5=3,C36=2,U2=1,L1=2,C17=1,C39=1,C37=1)
 
 def dock_hand():
     """Both host lines stay on L1, side by side, so the bottom ground is never cut. One crosses under R1."""
@@ -279,9 +280,9 @@ def dock_hand():
 
 # Copper-free areas written into the project: (layers,x,y,w,h with x,y at the top left corner,name)
 REGIONS={"Core":[((1,),30.95,46.35,1.1,1.5,"IMU")],"Dock":[((1,2,15,16),108.5,31.5,15,31.3,"ANTENNA")]}
-BLOCKS={"Core":[("1  POWER IN / USB OR-ING","J2 F1 D1 U2 C1 C2 C3 TP1 U10 C37 C39"),("2  3V3 BUCK / 5V MONITOR","U3 C5 L1 C6 C7 R1 R2 R22 R23 C38 TP2 TP3"),("3  MCU  STM32H723VGT6","U1"),
-    ("4  MCU SUPPLY, CLOCK, RESET","Y1 SW1 SW2 C20 C21 C19 R4 C9 C10 C11 C12 C13 C14 C15 C16 FB1 C17 C18"),
-    ("5  CAN FD x3","U7 U8 U9 D2 D3 D4 J4 J5 J6 JP1 JP2 JP3 R16 R17 R18 C27 C28 C29 C30 C31 C32"),
+BLOCKS={"Core":[("1  POWER IN / USB OR-ING","J2 F1 D1 U2 C1 C2 C3 TP1 U10 C37 C39"),("2  3V3 BUCK / 5V MONITOR","U3 C5 L1 C6 C7 R1 R2 R22 R23 C38 TP2 TP3"),("3  MCU  "+g0.PART,"U1"),
+    ("4  MCU SUPPLY, CLOCK, RESET","Y1 SW1 C20 C21 C19 C9 C10 C11 C12 C14 FB1 C17 C18"),
+    ("5  CAN FD x2","U7 U8 D2 D3 J4 J5 JP1 JP2 R16 R17 C27 C28 C30 C31"),
     ("6  MOTOR COMMAND BUFFER / E-STOP LOOP","U4 RN1 RN2 RN3 RN4 J7 J8 J9 J10 J18 R20 R21 R19 C34 C35 R27 SB1 TP5"),
     ("7  WHEEL ENCODERS","RN5 RN6 RN7 RN8 J11 J12 J13 J14 F2 C36 R29 SB2"),
     ("8  IMU / INPUT V-I SENSE","U5 U6 J3 D5 R35 C22 C23 R10 R11 R12 C24 C25 C26 R13 R14 R15 TP4"),
@@ -292,8 +293,8 @@ def labels(name):
     if name=="Dock":
         return [("ROVER DOCK",28,66,70,"C"),("CORE STACKS HERE  -  SAME SIDE UP",50,40,45,"C"),("GND TX RX GND",50,8.2,34,"C"),("KEEP ANTENNA END CLEAR",118,12,40,"C"),
                 ("PWR",102.6,55.2,30,"C"),("LINK",104.9,54.2,30,"C"),("RUN",102.2,41.2,32,"C"),("USB THIS END",116,75,34,"C")]
-    t=[("ROVER CORE",25.5,18.6,60,"C"),("STM32H723VGT6  3x CAN FD",25.5,16.8,32,"C"),("5V ONLY",4.2,30.4,36,"C"),("5V",7.1,24.25,32,"L"),("G",7.1,26.75,32,"L"),
-       ("SENSE",4.2,66,36,"C"),("S+",7.05,57.5,30,"L"),("S-",7.05,60,30,"L"),("G",7.05,62.5,30,"L"),("RESET",5.3,52,32,"C"),("BOOT",5.3,43,32,"C"),
+    t=[("ROVER CORE",25.5,18.6,60,"C"),(g0.PART+"  2x CAN FD",25.5,16.8,32,"C"),("5V ONLY",4.2,30.4,36,"C"),("5V",7.1,24.25,32,"L"),("G",7.1,26.75,32,"L"),
+       ("SENSE",4.2,66,36,"C"),("S+",7.05,57.5,30,"L"),("S-",7.05,60,30,"L"),("G",7.05,62.5,30,"L"),("RESET",5.3,52,32,"C"),
        ("FRONT  ^",31,55.5,60,"C"),("GND TX RX GND",50,7.5,30,"C"),("USB",89.5,67.2,32,"C"),("LOOP",84.05,7.7,32,"C"),("E-STOP",84.05,9,36,"C")]
     for w,x in (("FL",26.5),("RL",38),("FR",62),("RR",73.5)):
         t+=[("GND",x-2.5,7.7,30,"C"),("DIR",x,7.7,30,"C"),("PWM",x+2.5,7.7,30,"C"),("DRIVE "+w,x,9,36,"C")]
@@ -301,7 +302,7 @@ def labels(name):
         t+=[("GND",x-3.75,68.3,30,"C"),("B",x-1.25,68.3,30,"C"),("A",x+1.25,68.3,30,"C"),("V",x+3.75,68.3,30,"C"),("ENC "+w,x-2.5,67,36,"C")]
     for n,x,y in (("UART A",15,9),("UART B",82.6,67.2)):
         q=7.7 if y<20 else 68.4; t+=[("GND",x-2.5,q,30,"C"),("RX",x,q,30,"C"),("TX",x+2.5,q,30,"C")]+([(n,x,y,36,"C")] if y<20 else [(n,89.7,74.3,32,"C")])
-    for i,y in ((1,49),(2,37.5),(3,26)): t+=[(f"CAN{i}  H L G",95.2,y+5.75,34,"C"),("120R",86.2,y+6,30,"C")]
+    for i,y in CAN_PORTS: t+=[(f"CAN{i}  H L G",95.2,y+5.75,34,"C"),("120R",86.2,y+6,30,"C")]
     for n,y in (("PWR",17.6),("RUN",14.8),("ERR",12)): t.append((n,95.2,y,30,"L"))
     for i,n in enumerate(("3V3","DIO","CLK","RST","G")): t.append((n,64.42+2.54*i,60.5,30,"C"))
     return t+[("PWM 3V3",62.4,24.3,28,"L"),("OR 5V",62.4,20.6,28,"L"),("ENC 3V3",75.5,67.2,28,"L"),("OR 5V",75.5,63.9,28,"L")]

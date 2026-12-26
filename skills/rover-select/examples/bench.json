@@ -1,5 +1,5 @@
 {
-  "platform": "h723",
+  "platform": "g0b1",
   "confirmed": false,
   "mode": "pwm",
   "motors": "4 x 24V brushed gearmotor, example only",
@@ -14,7 +14,7 @@
   "feedback": ["wheel_rpm", "power", "imu"],
   "encoder": {"level_v": 3.3, "counts_per_rev": 600, "type": "AB"},
   "logic_v": 3.3, "pwm_hz": 16000,
-  "can": {"nodes": [1,2,3,4], "bitrate": 500000, "protocol": "bench-v1"},
+  "can": {"bus": 1, "nodes": [1,2,3,4], "bitrate": 500000, "protocol": "bench-v1"},
   "uart": {"level_v": 3.3, "baud": 115200, "format": "8N1", "channels": [1,2,3,4], "protocol": "bench-v1"},
   "shunt_mohm": 1, "shunt_w": 5, "budget_cny": 1800,
   "reused": ["frame","motor","wheel","battery","encoder"],

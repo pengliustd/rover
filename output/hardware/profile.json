@@ -1,5 +1,5 @@
 {
-  "platform": "h723",
+  "platform": "g0b1",
   "confirmed": false,
   "mode": "pwm",
   "motors": "4 x 24V brushed gearmotor, example only",
@@ -37,6 +37,7 @@
   "logic_v": 3.3,
   "pwm_hz": 16000,
   "can": {
+    "bus": 1,
     "nodes": [
       1,
       2,

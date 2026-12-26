@@ -1,6 +1,6 @@
 ---
 name: rover-project
-description: 在 Rover 项目每轮对话中读取和维护用户的持续要求、设计更正、决策及证据。用于接续需求、改变目录布局、整理技能与输出、复核项目约定。
+description: 在 Rover 项目每轮对话中读取和维护用户要求、设计更正、决策及证据。用于接续需求、整理技能、仅用 skills 迁移或恢复双板工程、复核项目约定。
 ---
 
 ## 先读用户已确认的要求
@@ -16,11 +16,13 @@ description: 在 Rover 项目每轮对话中读取和维护用户的持续要求
 
 ## 项目入口
 
-只保留 `output/hardware/Core` 与 `output/hardware/Dock` 这一套工程，用 Git 查历史。两板都要四层。Windows 使用[项目内 Python](../runtime/README.md)。硬件变更后要验证客户端中的器件 3D、层叠、网表和 DRC。
+只保留 `output/hardware/Core` 与 `output/hardware/Dock` 这一套工程，用 Git 查历史。两板都要四层。主控系列已确定为 STM32G0B1，当前工程选用 VET6。Windows 使用[项目内 Python](../runtime/README.md)。硬件变更后要验证客户端中的器件 3D、层叠、网表和 DRC。
+
+要能只靠 skills 从头恢复。生成输入、脚本和文档模板要随输出同步，保留用户手改和实测记录。按[迁移指南](references/迁移.md)运行 `portable` 在临时目录复建，必要时加 `--reroute`。只有缺少硬件工程时才用 `restore`。禁止靠删除用户工程做恢复测试。
 
 - [选型](../rover-select/SKILL.md) 管理参数、计算、选型依据与案例。
 - [电路](../rover-eda/SKILL.md) 管理两板生成、复用、接口和防错检查。
-- [嘉立创命令行](../easyeda-cli/SKILL.md) 为官方 Skill，原样保留，更新时整目录替换。
+- [嘉立创命令行](../easyeda-cli/SKILL.md)、[中文格式规范](../easyeda-format/SKILL.md)及[工程操作工具](../easyeda-eprj3/SKILL.md)按[固定上游版本](references/嘉立创技能来源.md)保留。扩展经验写到 rover-eda。
 - [联调](../rover-bench/SKILL.md) 管理固件、调试台与七个验证场景。
 - [宣传视频](../rover-media/SKILL.md) 管理演示步骤、素材与字幕生成。
 - 跨领域改动后在根目录执行 `./skills/rover.cmd test` 或 `python3 -B skills/rover.py test`。涉及 EDA 时再执行 `check --eda`，完成后确认本次创建的会话关闭。

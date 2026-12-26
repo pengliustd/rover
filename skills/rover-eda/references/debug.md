@@ -9,12 +9,13 @@
 
 ## 原生校验与离线工具
 
-- 没有客户端时，可用官方 [easyeda-format-skill](https://github.com/easyeda/easyeda-format-skill) 的 validate-source.js 校验 .esch2、.epcb2、.ecfg，只需 Node。[easyeda-eprj3-skill](https://github.com/easyeda/easyeda-eprj3-skill) 另有 validate、drc、netlist、padcheck。drc 默认门槛是 10 mil 间距和 8 mil 线宽，按工艺值核对时加 `--clearance 5.98 --min-track 7.8 --edge 11.8`。
+- 本地 [easyeda-format](../../easyeda-format/SKILL.md) 的 validate-source.js 校验 .esch2、.epcb2、.ecfg。[easyeda-eprj3](../../easyeda-eprj3/SKILL.md) 另有 validate、drc、netlist、padcheck。按[离线检查](离线检查.md)用 Node.js 交叉核对。drc 默认门槛是 10 mil 间距和 8 mil 线宽，按工艺值核对时加 `--clearance 5.98 --min-track 7.8 --edge 11.8`。
 - 已核实源码的误报有两类。drc 只把同一层的铺铜算进连通，内层 3V3、5V 会报未连通。padcheck 计算焊盘轮廓时忽略 padAngle，USB-C 外壳脚会报间隙为 0。遇到新的报错仍要逐类查因，不能直接归为误报。
 - 先激活标签，再等待文档就绪。重建铺铜后核对飞线和 DRC，不以网表相同推断铜已连通。原理图引脚热点按 10 格对齐。若出现 NETOBJECTONGRID，从器件原点和引脚偏移两处检查。
 - 原生 getStackup 返回 mil。层号 1、15、16、2 是从顶到底四层，含阻焊模板总厚 63.235 mil。检查实际导出的 GTL、G1、G2、GBL。孔径槽长看 width，竖槽使用 padAngle 90。
 - `check --preview --fill` 先在副本中保存，仅按区域 ID 将 POURED 回填，避免拷回编辑器改过的 owner、工程索引或其他图元。保存结果最后一行有时没有分隔符。重新读取时应兼容两种结尾。
 - 4.1.140 的 invoke 返回上限为 8 MiB。二进制数据按 3 字节整倍数分片编码为 Base64。STEP 可达数十 MB，在客户端取位号集合即可，不要带回整份装配做日常检查。
+- 本次 Core 在副本保存后遇到 420 秒 invoke 超时，未取得可用结果。已在 [readback.js](../scripts/readback.js) 对 Gerber、坐标、STEP、3D 标签和截图分别限时，销毁临时会话后重新检查成功。首次超时的具体原因未查明。仅见到副本文件更新不能代表导出成功。恢复后请核对 `step_parts`、位号、原生截图和所有铜层。
 
 ## 预览只有裸板
 

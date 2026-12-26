@@ -1,4 +1,5 @@
 import ast
+import csv
 import json
 import os
 import socket
@@ -268,10 +269,30 @@ class Hardware(unittest.TestCase):
             self.assertFalse(placement(*d["board"],boards.extent),name)
             self.assertTrue(boards.saved(name)["lines"])
         by={p.ref:dict(p.pins) for p in parts}
-        for i in (1,2,3):
+        self.assertFalse({"U9","J6","JP3"} & by.keys())
+        self.assertFalse([n for p in parts for _,n in p.pins if n.startswith(("CAN3","VCAP","BOOT0"))])
+        for i in (1,2):
             self.assertEqual([by[f"U{6+i}"][k] for k in ("TXD","RXD","CANH","CANL","VCC","VIO")],
                              [f"CAN{i}_TX",f"CAN{i}_RX",f"CAN{i}_H",f"CAN{i}_L","5V","3V3"])
+            h,l,term=f"CAN{i}_H",f"CAN{i}_L",f"TERM{i}"
+            self.assertEqual(by[f"J{3+i}"],{"CANH":h,"CANL":l,"GND":"GND"})
+            self.assertEqual(by[f"D{1+i}"],{"K1":h,"K2":l,"A":"GND"})
+            self.assertEqual(by[f"JP{i}"],{"1":h,"2":term})
+            self.assertEqual(by[f"R{15+i}"],{"1":term,"2":l})
+            self.assertEqual(next(p.value.split()[0] for p in parts if p.ref==f"R{15+i}"),"120R")
         self.assertEqual([by["U6"][k] for k in ("IN+","IN-","VBUS")],["SH_P","SH_N","VBUS_F"])
+
+    def test_pinout_matches_package_and_firmware(self):
+        with (rover.PROJECT/"Core-pinout.csv").open(encoding="utf-8-sig",newline="") as f:
+            pins=list(csv.DictReader(f))
+        self.assertEqual([int(r["Pin"]) for r in pins],list(range(1,101)))
+        package=next(p for p in boards.core()[2] if p.ref=="U1")
+        self.assertEqual([(r["Pad"],r["Net"]) for r in pins],package.pins)
+        for r in pins:
+            if r["Net"] in header.AF:
+                self.assertEqual((r["Function"],int(r["AF"])),header.AF[r["Net"]])
+            else:
+                self.assertFalse(r["AF"])
 
     def test_supply_options_cannot_short_the_rails(self):
         parts={p.ref:p for p in boards.core()[2]}
@@ -332,9 +353,9 @@ class Hardware(unittest.TestCase):
 
     def test_header_matches_the_board(self):
         nets={s.split()[1] for s in boards.MCU.values()}
-        plain={"GND","3V3","3V3A","VCAP1","VCAP2","XIN","XOUT","NRST","BOOT0"}
+        plain={"GND","3V3","3V3A","XIN","XOUT","NRST"}
         self.assertEqual(nets-plain,set(header.AF)|set(header.GPIO))
-        for rate,tq in ((125000,80),(500000,80),(1000000,80),(2000000,40),(5000000,16)):
+        for rate,tq in ((125000,60),(500000,60),(1000000,60),(2000000,30),(5000000,12)):
             p,a,b=header.timing(rate,tq)
             self.assertEqual(header.CLOCK,rate*p*(1+a+b))
             self.assertTrue(.74<=(1+a)/(1+a+b)<=.81)
@@ -349,6 +370,9 @@ class Hardware(unittest.TestCase):
         self.assertFalse(rover.assess(c)["issues"])
         c.update(mode="can",driver="bench-v1 CAN fixture")
         c["can"]["bitrate"]=1000000
+        c["can"]["bus"]=3
+        self.assertTrue(rover.assess(c)["issues"])
+        c["can"]["bus"]=2
         self.assertFalse(rover.assess(c)["issues"])
         c["can"]["data_bitrate"]=3000000
         self.assertTrue(rover.assess(c)["issues"])

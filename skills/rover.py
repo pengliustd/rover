@@ -1,7 +1,12 @@
 """Rover project CLI. Python 3.10+, standard library only."""
 import argparse
+import hashlib
 import json
+import os
+import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 SKILLS=Path(__file__).resolve().parent
@@ -19,6 +24,7 @@ from inspect_eda import inspect,probe
 EXAMPLES=SKILLS/"rover-select/examples"
 BENCH=EXAMPLES/"bench.json"
 PROJECT=OUTPUT/"hardware"
+TEMPLATES=SKILLS/"rover-project/templates"
 
 def hardware_dir(value):
     """Keep project files under output. Scratch builds go under output/.work."""
@@ -50,7 +56,7 @@ def preflight(c,demo):
     result=assess(c)
     if result["issues"] or result["questions"]:
         raise ValueError(summary(c))
-    if c["shunt_mohm"]!=1 or c.get("platform","h723")!="h723":
+    if c["shunt_mohm"]!=1 or c.get("platform","g0b1")!="g0b1":
         raise ValueError("超出现有板型或采样配置，请调整板级定义和固件再生成。")
     if c["mode"] in ("can","uart") and c[c["mode"]]["protocol"]!="bench-v1":
         raise ValueError("先为指定驱动实现协议适配并验证。")
@@ -59,13 +65,13 @@ def preflight(c,demo):
 
 def build(root,c,demo,replace=False):
     """Regenerate the current board set in scratch space, then publish checked files."""
-    import preview,project,viewer,header,step_models,shutil,tempfile
+    import preview,project,viewer,header,step_models
     preflight(c,demo)
     root=hardware_dir(root)
     if root.exists() and not replace:
         raise ValueError("目录已存在。确认 Git 已保留手工改动后加 --replace，或用临时目录试生成。")
     work=OUTPUT/".work"
-    work.mkdir(exist_ok=True)
+    work.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=work) as tmp:
         target=Path(tmp)
         json_file(target/"profile.json",c)
@@ -79,10 +85,20 @@ def build(root,c,demo,replace=False):
         preview.render(target)
         step_models.generate(target/"models",parts)
         viewer.render(target)
-        shutil.copytree(target,root,dirs_exist_ok=True)
-        for name in boards.boards():
-            # A successful report must never describe a previous generation.
-            (root/(name+"-drc.json")).unlink(missing_ok=True)
+        shutil.copytree(target,root,dirs_exist_ok=replace)
+        expire_review(root)
+
+def expire_review(root):
+    """Invalidate only known generated evidence after replacing board sources."""
+    review=root/"REVIEW_ONLY"
+    for name in boards.boards():
+        (root/(name+"-drc.json")).unlink(missing_ok=True)
+        if review.is_dir() and review.resolve().parent==root.resolve():
+            for suffix in ("-3D.png","-DRAFT.zip","-DRAFT.tsv"):
+                (review/(name+suffix)).unlink(missing_ok=True)
+    if root==PROJECT:
+        from validation import refresh
+        refresh(OUTPUT)
 
 def reread(root,name):
     """Audit the emitted files alone: netlist, clearances, connectivity, planes, placement."""
@@ -112,6 +128,111 @@ def check(root,eda=False,preview=False,fill=False):
             failures.append(f"{name} {e}")
     if failures:
         raise ValueError("\n".join(failures))
+    if root==PROJECT and (eda or preview or fill):
+        from validation import refresh
+        refresh(OUTPUT)
+
+def restore(*,config=None,eda=False,preview=False,fill=False):
+    """Bootstrap a missing hardware tree from the skills, never merge into a user's project."""
+    from subtitles import export
+    if PROJECT.exists() or PROJECT.is_symlink():
+        raise ValueError("output/hardware 已存在，未覆盖。用 check 复核，或运行 build trial --demo 另存。")
+    c=read(config or BENCH)
+    if not boards.LAYOUT.exists():
+        preflight(c,config is None)
+        from solve import save
+        print("缺少 copper.json，先重新布线并独立检查。",flush=True)
+        save()
+    build(PROJECT,c,config is None)
+    for name in ("README.md","docs/接口.md"):
+        target=OUTPUT/name
+        target.parent.mkdir(parents=True,exist_ok=True)
+        try:
+            with (TEMPLATES/name).open("rb") as src, target.open("xb") as dest:
+                shutil.copyfileobj(src,dest)
+        except FileExistsError:
+            print("保留已有文档",name)
+    export(OUTPUT/"media",preserve=True)
+    print("已生成 Core 和 Dock，Python 回读通过。",flush=True)
+    report=OUTPUT/"docs/验证.md"
+    if not report.exists():
+        from validation import render
+        text=render(OUTPUT)
+        with report.open("x",encoding="utf-8",newline="\n") as f:
+            f.write(text)
+    if eda or preview or fill:
+        check(PROJECT,eda,preview,fill)
+    else:
+        print("尚未执行嘉立创原生检查。需要时运行 check --preview --fill。")
+
+# Source subsets and licenses are recorded in rover-project/references/嘉立创技能来源.md.
+EDA_SKILLS={
+    "easyeda-cli":("0bbcd31",7,"133208cdd7bd25d68552b924f6d08906eea47b4fcfa4c2d37311fcaf9593e9db"),
+    "easyeda-format":("c0ffeb4",750,"6ae23206d19270a1ae897a378ec67dfbf81c0bc7ff3ffde6ec80b301b86c26c2"),
+    "easyeda-eprj3":("594be6e",162,"9d9ee6b516b37aaefa05b124217f9efe4488fd29746c8406c80a5be16ff33ce9"),
+}
+
+def skill_digest(folder):
+    """Hash sorted UTF-8 paths and contents, independent of Git line endings."""
+    ignored={".git","node_modules",".cache",".dsh","eval/.build","eval/.intake","format","tmp","dist"}
+    paths=[]
+    for base,dirs,names in os.walk(folder):
+        relative=Path(base).relative_to(folder)
+        dirs[:]=[d for d in dirs if (relative/d).as_posix() not in ignored]
+        paths.extend((relative/f).as_posix() for f in names if f not in (".DS_Store","Thumbs.db"))
+    digest=hashlib.sha256()
+    for path in sorted(paths):
+        data=(folder/path).read_bytes().replace(b"\r\n",b"\n")
+        digest.update(path.encode("utf-8")+b"\0"+data+b"\0")
+    return len(paths),digest.hexdigest()
+
+def verify_eda_skill(folder):
+    revision,count,digest=EDA_SKILLS[folder.name]
+    actual,checksum=skill_digest(folder)
+    if actual!=count or checksum!=digest:
+        raise ValueError(f"{folder.name} 与官方 {revision} 不一致，实有 {actual} 个文件，预期 {count} 个。请核对版本、路径和内容。")
+    return count
+
+def portable(*,reroute=False):
+    """Prove that skills alone can regenerate the two boards in an empty workspace."""
+    with tempfile.TemporaryDirectory(prefix="Rover 迁移 ") as tmp:
+        root=Path(tmp)
+        skip=shutil.ignore_patterns("__pycache__","*.py[co]",".build-*","wifi_local.py","*.log",".git",
+                                    "node_modules",".cache",".venv")
+        skills=shutil.copytree(SKILLS,root/"skills",ignore=skip)
+        total=sum(verify_eda_skill(skills/name) for name in EDA_SKILLS)
+        if reroute:
+            (skills/boards.LAYOUT.relative_to(SKILLS)).unlink(missing_ok=True)
+            print("正在临时副本中从零布线，原来的 copper.json 保持不变。",flush=True)
+        local=skills/"runtime/python/python.exe"
+        exe=local if sys.platform=="win32" and local.is_file() else sys.executable
+        for command in ("restore","check"):
+            p=subprocess.run([exe,"-IB","-X","utf8",skills/"rover.py",command],cwd=root,
+                             capture_output=True,encoding="utf-8",errors="replace")
+            if p.returncode:
+                raise RuntimeError(f"迁移 {command} 失败\n{p.stdout}{p.stderr}")
+        output=root/"output"
+        files=["README.md","docs/接口.md","docs/验证.md","media/分镜.md","media/console.png","hardware/rover.h",
+               "hardware/Core-pinout.csv","hardware/layout.svg","hardware/3D.html","hardware/selection.md",
+               "hardware/profile.json"]
+        files.extend(f"media/rover-{t}s.srt" for t in (15,45,90))
+        for name in boards.boards():
+            files.extend([f"hardware/{name}/{name}.eprj3",f"hardware/{name}/pcb/{name}.epcb2",
+                          f"hardware/{name}/sch/{name}/Circuit.esch2",f"hardware/{name}/sch/{name}/{name}.ecfg",
+                          f"hardware/{name}-BOM.csv",f"hardware/{name}-schematic.svg"])
+        for name in files:
+            if not (output/name).stat().st_size:
+                raise ValueError("迁移后文件为空 "+name)
+        import step_models
+        models={step_models.model(p) for d in boards.boards().values() for p in d["board"][2] if p.fit}
+        if {p.stem for p in (output/"hardware/models").glob("*.step") if p.stat().st_size}!=models:
+            raise ValueError("迁移后 STEP 模型与拟装件不符")
+        print(f"仅复制 skills 后恢复成功，Core 和 Dock 均通过独立 Python 回读。{len(EDA_SKILLS)} 套嘉立创技能共 {total} 个文件一致。")
+
+def native_flags(q):
+    q.add_argument("--eda",action="store_true",help="使用嘉立创桌面版检查原理图和 PCB")
+    q.add_argument("--preview",action="store_true",help="另查 Gerber、贴装坐标、3D 装配与截图")
+    q.add_argument("--fill",action="store_true",help="仅回写原生重铺铜结果")
 
 def main():
     ap=argparse.ArgumentParser()
@@ -125,9 +246,12 @@ def main():
     q.add_argument("--demo",action="store_true")
     q=cmds.add_parser("check")
     q.add_argument("folder",nargs="?",type=Path,default=PROJECT)
-    q.add_argument("--eda",action="store_true")
-    q.add_argument("--preview",action="store_true",help="另查 Gerber、贴装坐标、3D 装配与截图")
-    q.add_argument("--fill",action="store_true",help="仅回写原生重铺铜结果")
+    native_flags(q)
+    q=cmds.add_parser("restore",help="仅凭 skills 恢复丢失的硬件工程和配套资料，默认离线校验")
+    q.add_argument("--config",type=Path,help="已确认的配置，默认用未确认的 bench.json 做演示")
+    native_flags(q)
+    q=cmds.add_parser("portable",help="仅复制 skills 到独立空目录，恢复并再次校验，不改当前工程")
+    q.add_argument("--reroute",action="store_true",help="先删除临时副本的铜缓存，验证自动布线")
     q=cmds.add_parser("console")
     q.add_argument("--port",type=int,default=8765)
     q.add_argument("--bridge",help="Pico W 的内网 IP，省略则离线模拟")
@@ -143,6 +267,10 @@ def main():
         build(args.output,read(args.config),args.demo,args.replace)
     if args.cmd=="check":
         check(args.folder,args.eda,args.preview,args.fill)
+    if args.cmd=="restore":
+        restore(config=args.config,eda=args.eda,preview=args.preview,fill=args.fill)
+    if args.cmd=="portable":
+        portable(reroute=args.reroute)
     if args.cmd=="console":
         from console import serve
         serve(args.port,args.bridge,args.take,OUTPUT/"logs")

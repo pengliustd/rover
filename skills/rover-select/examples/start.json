@@ -1,5 +1,5 @@
 {
-  "platform": "h723",
+  "platform": "g0b1",
   "confirmed": false,
   "motor_count": 4,
   "feedback": ["wheel_rpm", "power", "imu"],

@@ -3,6 +3,7 @@ import csv,json,uuid
 from pathlib import Path
 from math import hypot
 import boards
+import g0
 import step_models
 from eprj import Stream,dump,mil,write,json_file,font
 
@@ -41,12 +42,27 @@ def links(p):
     return out
 
 # ---------------------------------------------------------------- schematic
-LEFT=[6,11,27,50,75,100,20,21,48,73,10,26,49,74,99,19,12,13,14,94,15,38,39,40,41,42,43,44,45,46,47,93,92,91,90,89,77,64,63]
-RIGHT=[82,81,52,51,60,59,24,25,22,23,78,79,1,4,5,3,2,95,96,97,70,71,72,76,61,62]
+def mcu_sides(p):
+    """Group by function and maintain equal column heights when the pin map changes."""
+    index={net:i for i,(_,net) in enumerate(p.pins,1) if net}
+    left=[11,13,64,12,14,63,15,16,17,25]
+    for pair in (("PWM","DIR"),("ENC_{}_A","ENC_{}_B")):
+        for w in boards.WHEELS:
+            for name in pair:
+                left.append(index["M_"+(name.format(w) if "{}" in name else name+"_"+w)])
+    left.extend(index[n] for n in ("MOTOR_EN_N","PWM_OE_N"))
+    right=[index[n] for n in ("CAN1_TX","CAN1_RX","CAN2_TX","CAN2_RX","M_HOST_TX","M_HOST_RX",
+           "M_UA_TX","M_UA_RX","M_UB_TX","M_UB_RX","IMU_SCK","IMU_MISO","IMU_MOSI","IMU_CS",
+           "IMU_INT","I2C_SCL","I2C_SDA","INA_ALERT","USB_DM","USB_DP","SWDIO","SWCLK","LED_RUN","LED_ERR")]
+    nc=sorted(g0.FREE)
+    if sorted(left+right+nc)!=list(range(1,101)):
+        raise ValueError("MCU 符号未逐一覆盖全部引脚")
+    return left+nc[:50-len(left)],right+nc[50-len(left):]
+
 def sides(p):
     n=len(p.pins)
     if p.ref=="U1" and p.package=="LQFP100":
-        nc=[i for i in range(1,101) if i not in LEFT+RIGHT]; return LEFT+nc[:11],RIGHT+nc[11:]
+        return mcu_sides(p)
     if p.ref[0]=="J" and p.package!="USBC16": return list(range(1,n+1)),[]
     h=(n+1)//2; return list(range(1,h+1)),list(range(n,h,-1))
 def hot(p):
@@ -251,4 +267,12 @@ def generate(root,name,copper=None):
     with (root/(name+"-BOM.csv")).open("w",encoding="utf-8-sig",newline="") as f:
         o=csv.writer(f); o.writerow(["Ref","Part","Footprint","LCSC","Fit","X_mm","Y_mm","Rotation","Locked"])
         for p in parts: o.writerow([p.ref,p.value,p.package,p.lcsc,"yes" if p.fit else "no",*p.xy,p.angle,int(p.locked)])
+    if name=="Core":
+        with (root/"Core-pinout.csv").open("w",encoding="utf-8-sig",newline="") as f:
+            writer=csv.writer(f)
+            writer.writerow(["Pin","Pad","Net","Function","AF"])
+            for i,pin in sorted(g0.PINS.items()):
+                net=g0.NETS.get(i,"")
+                func,af=g0.AF.get(net,(g0.GPIO.get(net,"fixed" if net else "NC"),""))
+                writer.writerow([i,pin,net,func,af])
     return dict(hidden=[r for r,v in spot.items() if not v],parts=len(parts))
