@@ -1,0 +1,7 @@
+{
+  "revision": "A1",
+  "confirmed": false,
+  "motor_count": 4,
+  "feedback": ["wheel_rpm", "power", "imu"],
+  "reused": []
+}

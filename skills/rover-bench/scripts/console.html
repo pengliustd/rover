@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ROVER · 底盘调试台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf1f1;color:#182c33;font:14px "Microsoft YaHei",sans-serif}
+header{background:#0f272c;color:#fff}nav,main{max-width:1190px;margin:auto;padding:0 24px}nav,.row,.between{display:flex;align-items:center;gap:12px}nav{height:76px}nav strong{font:900 23px Arial;letter-spacing:3px}nav svg{width:33px;fill:#8bebb5}nav small{color:#a0bdc3;border-left:1px solid #47626a;padding-left:16px}
+button,a,select{border:1px solid #c4cfd0;background:white;color:#1b4245;border-radius:7px;font:inherit;padding:8px 12px;cursor:pointer;text-decoration:none}button:hover,select:hover{border-color:#007b64}button:disabled{opacity:.4}a{color:#bfebdf;border-color:#507975;background:none}#modeTag{margin-left:auto;color:#87e3b8}main{margin:22px auto}.between{justify-content:space-between}
+h1{font-size:24px;margin:0}h2{font-size:16px;margin:0 0 14px}small,label,.muted{font-size:13px;color:#60747b}
+.grid,.stats,.split{display:grid;gap:16px;margin-top:16px}.grid{grid-template-columns:1.85fr 1fr}.stats{grid-template-columns:repeat(4,1fr)}.split{grid-template-columns:1fr 1fr}
+article,.stat{background:#fff;border:1px solid #d8e0e0;border-radius:12px;padding:19px 22px;min-width:0}.num,output,time,b,td{font:600 15px Consolas,monospace}.num{font-size:32px;margin-right:8px;letter-spacing:-1px}.stat>div{margin-top:6px}.stat:first-child{background:#124238;color:white}.stat:first-child small{color:#9bdfcb}.stat:first-child .num{color:#aeffcf}
+canvas{display:block;width:100%;height:160px;margin:2px auto 0}.legend{display:flex;gap:10px;flex-wrap:wrap;font:13px Consolas,monospace}.legend span:before{content:'';display:inline-block;width:9px;height:9px;margin-right:4px;background:currentColor;border-radius:50%}
+label{display:flex;justify-content:space-between;align-items:center;margin:12px 0 5px}output{color:#143d3c}input[type=range]{width:100%;accent-color:#087e69}
+#hold,#stop{width:100%;font-weight:bold;touch-action:none;user-select:none;padding:13px 0}#hold{color:white;background:#057962}#hold:active,#hold.on{background:#074a3d}#stop{background:#fff2ef;border-color:#f2bcaf;color:#ae3018}hr{margin:17px 0;border:0;border-bottom:1px solid #dde4e4}
+p{font-size:12px;color:#60747b;line-height:1.6;margin:10px 0 0}table{width:100%;border-collapse:collapse;text-align:right}th{color:#63777e;font-size:12px;font-weight:400}td,th{padding:7px 0;border-bottom:1px solid #ebeeee}td:first-child,th:first-child{text-align:left}
+#events{height:85px;overflow:auto;line-height:1.8}#status{background:#d2ede5;padding:6px 10px;border-radius:5px;color:#116450;font-size:13px}#status.warn{background:#ffe6cc;color:#8e4100}#imu{font:15px/1.9 Consolas,monospace}#sample{font:14px Consolas,monospace;color:#688087}.wide{margin:0 0 10px}#load.on{border-color:#d68119;background:#fff4d7}
+@media(max-width:820px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}nav,main{padding:0 12px}nav small,.hide{display:none}.num{font-size:24px}.stat,article{padding:14px}.row{flex-wrap:wrap}.split{gap:6px}nav{gap:6px}nav strong{font-size:17px}h1{font-size:19px}}
+#export{color:#bfebdf;border-color:#507975;background:none}
+#saved{display:block;overflow-wrap:anywhere;color:#116450;margin-top:6px}
+#saved:empty{display:none}
+</style>
+<header><nav><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M2 3h7v12H2zm25 0h7v12h-7zM2 21h7v12H2zm25 0h7v12h-7zM11 6h14v7h-5v10h5v7H11v-7h5V13h-5z"/></svg><strong>ROVER</strong><small>四轮差速 · A0</small><span id="modeTag">等待数据</span><button id="export">↓ 导出 CSV</button></nav></header>
+<main>
+<span id="saved" role="status"></span>
+<div class="between"><h1>底盘调试台</h1><div class="row"><span id="sample"></span><span id="status">连接中</span></div></div>
+<div class="stats" id="metrics"></div>
+<div class="grid">
+<article><div class="between"><h2>四轮实速 <small>rpm</small></h2><div id="legend" class="legend"></div></div>
+<canvas id="speed"></canvas><hr><div class="between"><h2>整车输入功率 <small>W</small></h2><small>最近 20 秒 · 虚线为 15 W</small></div><canvas id="power"></canvas>
+</article>
+<article>
+<div class="between"><h2>差速指令</h2><select id="mode"><option value="can">CAN</option><option value="uart">UART</option><option value="pwm">PWM</option></select></div>
+<label>线速度 <output id="ov"></output></label><input aria-label="线速度" id="v" type="range" min="-1.2" max="1.2" step=".05" value="0">
+<label>角速度 <output id="ow"></output></label><input aria-label="角速度" id="w" type="range" min="-3" max="3" step=".1" value="0">
+<div class="split"><button disabled id="hold">按住发送</button><button id="stop">归零停车</button></div>
+<p>松开归零。正角速度左转。实车请先架空车轮，保留独立硬件急停。</p>
+<div id="sim" hidden><hr><div class="between"><strong>模拟故障</strong><select id="drop"><option value="">四轮在线</option><option>FL</option><option>FR</option><option>RL</option><option>RR</option></select></div>
+<div class="between" style="margin-top:10px"><button id="load">接入 24 W 负载</button><label><input id="timeout" type="checkbox">中断心跳</label></div></div>
+<hr><div class="between wide"><strong>车体姿态传感器</strong><small>X 前 · Y 左 · Z 上</small></div>
+<div id="imu">—</div>
+</article>
+</div>
+<div class="grid"><article><h2>轮端反馈</h2><table><thead><tr><th>轮位</th><th>目标 rpm</th><th>反馈 rpm</th><th>电流 A</th><th>故障码</th></tr></thead><tbody id="wheels"></tbody></table></article>
+<article><h2>事件记录</h2><div id="events" class="muted">暂无事件</div><p>静止持续超限 1.5 秒触发，低于 12 W 恢复。事件只记录现象，完整依据见 CSV。</p></article></div>
+</main>
+<script>
+const $=id=>document.getElementById(id),colors=['#02876d','#c66920','#5360cc','#b54175'],wheels=['FL','FR','RL','RR']
+$('export').onclick=async()=>{
+ $('export').disabled=true
+ try{
+  const response=await fetch('/export',{method:'POST',headers:{'X-Rover':'1'}})
+  if(!response.ok)throw Error()
+  const {file,rows}=await response.json()
+  $('saved').textContent='已保存 '+rows+' 条记录到 output/logs/'+file
+ }catch{
+  $('saved').textContent='未保存。请检查遥测数据和 output/logs 写入权限。'
+ }finally{$('export').disabled=false}
+}
+let rows=[],held=false,load=0,live=false,good=false,last=-1,sending=false,take=false
+const fmt=(v,n=1)=>v==null?'—':Number(v).toFixed(n)
+$('legend').innerHTML=wheels.map((w,i)=>'<span style="color:'+colors[i]+'">'+w+'</span>').join('')
+function show(){ $('ov').textContent=fmt($('v').value,2)+' m/s';$('ow').textContent=fmt($('w').value,1)+' rad/s'}
+$('v').oninput=$('w').oninput=show;show()
+async function send(){
+ if(take||!good||sending||$('timeout').checked||live&&!held)return
+ const cmd={v:held?+$('v').value:0,w:held?+$('w').value:0,load,drop:$('drop').value,mode:$('mode').value}
+ sending=true
+ try{await post(cmd)}catch{held=false}finally{sending=false}
+}
+async function post(cmd){
+ const res=await fetch('/cmd',{method:'POST',headers:{'X-Rover':'1'},body:JSON.stringify(cmd),signal:AbortSignal.timeout(280)})
+ if(!res.ok)throw Error('command')
+}
+function stop(){
+ held=false;$('hold').classList.remove('on')
+ if(good)post({v:0,w:0,load,drop:$('drop').value,mode:$('mode').value}).catch(()=>{})
+}
+$('hold').onpointerdown=e=>{if(!good||$('timeout').checked)return;$('hold').setPointerCapture(e.pointerId);held=true;$('hold').classList.add('on');send()}
+$('hold').onlostpointercapture=stop
+window.onblur=()=>{if(held)stop()}
+$('stop').onclick=()=>{$('v').value=$('w').value=0;show();stop()}
+$('load').onclick=()=>{load=load?0:24;$('load').classList.toggle('on',!!load);$('load').textContent=load?'移除 24 W 负载':'接入 24 W 负载';send()}
+$('timeout').onchange=()=>{if(held)stop()}
+function plot(id,series,lo,hi,cs){
+ const c=$(id),cw=c.clientWidth,ch=c.clientHeight,r=window.devicePixelRatio||1
+ c.width=cw*r;c.height=ch*r
+ const ctx=c.getContext('2d');ctx.scale(r,r);ctx.font='11px Consolas';ctx.fillStyle='#67808a'
+ const y=v=>8+(hi-v)*(ch-32)/(hi-lo),x=t=>39+(cw-48)*(1+(t-last)/20000)
+ for(let i=0;i<=4;i++){let v=lo+i*(hi-lo)/4;ctx.strokeStyle='#e1eaea';ctx.beginPath();ctx.moveTo(38,y(v));ctx.lineTo(cw-6,y(v));ctx.stroke();ctx.fillText(Math.round(v),2,y(v)+4);ctx.fillText(i?'-'+5*i+'s':'0s',x(last-i*5000)-7,ch-3)}
+ if(id==='power'){ctx.strokeStyle='#c28344';ctx.setLineDash([5,5]);ctx.beginPath();ctx.moveTo(38,y(15));ctx.lineTo(cw-6,y(15));ctx.stroke();ctx.setLineDash([])}
+ series.forEach((f,i)=>{ctx.beginPath();ctx.lineWidth=2;ctx.strokeStyle=cs[i];ctx.setLineDash(i>1?[5,5]:[]);let prev
+ for(let d of rows){let v=f(d);if(v==null){prev=null;continue}if(prev==null||d.ms-prev>500)ctx.moveTo(x(d.ms),y(v));else ctx.lineTo(x(d.ms),y(v));prev=d.ms}ctx.stroke()})
+}
+function render(d){
+ if(d.ms<last)rows=[]
+ if(last!==d.ms){rows.push(d);last=d.ms;rows=rows.filter(p=>p.ms>=last-20000)}
+ $('sample').textContent='T + '+fmt(last/1000)+' s'
+ $('status').className=d.flags.length?'warn':'';$('status').textContent=d.flags.join(' · ')||'运行正常'
+ $('metrics').innerHTML=[['输入功率',d.w,2,'W'],['母线电压',d.v,2,'V'],['总输入电流',d.a,3,'A'],['净能耗',d.wh,4,'Wh']].map(([t,v,n,u])=>'<div class="stat"><small>'+t+'</small><div><span class="num">'+fmt(v,n)+'</span>'+u+'</div></div>').join('')
+ $('wheels').innerHTML=wheels.map((w,i)=>'<tr><td style="color:'+colors[i]+'">'+w+'</td>'+['target','rpm','motor_a','fault'].map(k=>'<td>'+fmt(d[k][i],k==='fault'?0:k==='motor_a'?2:1)+'</td>').join('')+'</tr>').join('')
+ $('imu').innerText=[d.acc,d.gyro].map((arr,i)=>arr.map(v=>fmt(v,2)).join('   ') + (i?'  °/s':'  m/s²')).join('\n')
+ plot('speed',wheels.map((_,i)=>d=>d.rpm[i]),-200,200,colors)
+ plot('power',[d=>d.w],Math.min(0,...rows.map(p=>p.w)),Math.max(40,...rows.map(p=>p.w*1.1)),['#057962'])
+}
+async function tick(){
+ try{const s=await (await fetch('/state',{signal:AbortSignal.timeout(600)})).json()
+ live=s.live;take=s.take;good=!!s.data&&!s.error; $('sim').hidden=live||take;$('mode').disabled=live||take
+ $('modeTag').textContent=live?(s.data?.armed?'实机 · 已使能':'实机 · 禁止输出'):take?'离线模拟 · 自动演示':'离线模拟'
+ if(!good)throw Error(s.error||'等待遥测')
+ $('events').innerText=s.events.map(([t,e,p])=>fmt(t/1000)+' s    '+e+'    '+fmt(p)+' W').join('\n')||'暂无事件'
+ if(live)$('mode').value=s.data.mode
+ if(take){
+  const t=s.data.ms%45000
+  $('v').value=t>=4000&&t<18000 ? .70 : t>=18000&&t<21000 ? .40 : 0
+  $('w').value=t>=8000&&t<18000 ? .9 : 0
+  show()
+  for(let id of ['stop','v','w'])$(id).disabled=true
+  $('hold').textContent=t>=26000&&t<34000?'负载 +24 W':t>=13000&&t<18000?'右后轮掉线':'自动演示'
+ }
+ $('hold').disabled=take||live&&!s.data.armed||$('timeout').checked;render(s.data)
+ }catch(e){good=false;held=false;$('hold').disabled=true;$('status').className='warn';$('status').textContent=e.message}
+ setTimeout(tick,90)
+}
+setInterval(send,120);tick()
+</script></html>

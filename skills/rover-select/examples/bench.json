@@ -1,0 +1,27 @@
+{
+  "revision": "A0",
+  "confirmed": false,
+  "mode": "pwm",
+  "motors": "4 x 24V brushed gearmotor, example only",
+  "mass_kg": 22, "payload_kg": 7, "wheel_mm": 150, "track_mm": 410,
+  "speed_mps": 1.2, "grade_deg": 5, "accel_mps2": 0.5,
+  "rolling": 0.04, "efficiency": 0.8,
+  "rated_wheel_rpm": 200, "rated_wheel_nm": 1.8,
+  "battery_min_v": 19, "battery_max_v": 25.2, "transient_v": 28,
+  "motor_a": 3, "stall_a": 12, "electronics_peak_a": 2,
+  "driver": "Cytron MD10C R3 x4 (candidate)",
+  "driver_max_v": 30, "driver_cont_a": 13, "driver_peak_a": 30,
+  "feedback": ["wheel_rpm", "power", "imu"],
+  "encoder": {"level_v": 3.3, "counts_per_rev": 600, "type": "AB"},
+  "logic_v": 3.3, "pwm_hz": 16000,
+  "can": {"nodes": [1,2,3,4], "bitrate": 500000, "protocol": "bench-v1"},
+  "uart": {"level_v": 3.3, "baud": 115200, "format": "8N1", "channels": [1,2,3,4], "protocol": "bench-v1"},
+  "shunt_mohm": 1, "shunt_w": 5, "budget_cny": 1800,
+  "reused": ["frame","motor","wheel","battery","encoder"],
+  "costs_cny": {
+    "frame":[1,260], "wheel":[4,32], "motor":[4,95], "encoder":[4,22],
+    "battery":[1,380], "driver":[4,92], "core":[1,148],
+    "shunt":[1,35], "dc_dc":[1,38], "protection_wiring":[1,96],
+    "computer":[1,320], "dock":[1,68]
+  }
+}

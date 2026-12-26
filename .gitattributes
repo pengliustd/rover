@@ -1,0 +1,8 @@
+*.esch2 text eol=lf
+*.epcb2 text eol=lf
+*.ecfg text eol=lf
+*.eprj3 text eol=lf
+*.cmd text eol=crlf
+*.tsv -text
+*.png binary
+*.zip binary

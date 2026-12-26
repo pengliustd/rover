@@ -1,0 +1,52 @@
+{
+  "name": "Core",
+  "format": "folder",
+  "profile": {
+    "boards": {
+      "795e31bb22f95e6a": {
+        "uuid": "795e31bb22f95e6a",
+        "title": "Core",
+        "zIndex": 1
+      }
+    },
+    "schematics": {
+      "664af058652f5026": {
+        "uuid": "664af058652f5026",
+        "name": "Core",
+        "board": "795e31bb22f95e6a",
+        "source": ""
+      }
+    },
+    "sheets": {
+      "bd75176a9a1f5c8e": {
+        "uuid": "bd75176a9a1f5c8e",
+        "title": "Circuit",
+        "schematic_uuid": "664af058652f5026",
+        "zIndex": 1,
+        "source": ""
+      }
+    },
+    "pcbs": {
+      "b50c99bffa9a5a4c": {
+        "uuid": "b50c99bffa9a5a4c",
+        "title": "Core",
+        "board": "795e31bb22f95e6a",
+        "parent_uuid": "",
+        "source": ""
+      }
+    },
+    "panels": {},
+    "blockSymbols": {},
+    "owner": {},
+    "simSchematics": {},
+    "simulations": {}
+  },
+  "config": {
+    "defaultSheet": "bd75176a9a1f5c8e",
+    "settings": {}
+  },
+  "boards": [],
+  "ticket": 1,
+  "g_ticket": 1,
+  "default_sheet": "bd75176a9a1f5c8e"
+}

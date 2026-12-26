@@ -1,0 +1,11 @@
+{
+  "board": "Core",
+  "format_files": 3,
+  "components": 38,
+  "pins": 173,
+  "mismatches": [],
+  "sch_drc": {},
+  "pcb_drc": {},
+  "pcb_state": "passed",
+  "session_closed": true
+}
