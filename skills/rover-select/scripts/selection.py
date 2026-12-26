@@ -38,6 +38,9 @@ def positive(x, zero=False):
 def assess(c):
     questions, issues, notes = [], [], []
     results = {}
+    h723=c.get("platform")=="h723-a1"      # buffered 3.3/5 V outputs, tolerant encoder inputs, three FDCAN ports
+    levels=(3.3,5) if h723 else (3.3,)
+    volts="3.3 V 或 5 V" if h723 else "3.3 V"
     mode=c.get("mode")
     first=("motors","battery_max_v","stall_a","mode","feedback","mass_kg","speed_mps","wheel_mm","driver")
     for k in (*first,*(key for key in FIELDS if key not in first)):
@@ -57,16 +60,16 @@ def assess(c):
     if c.get("motor_count",4)!=4:
         issues.append("四轮独立驱动需要四台匹配电机，请先核对数量。")
     if mode=="pwm":
-        if c.get("logic_v")!=3.3 or not positive(c.get("pwm_hz")):
-            questions.append("确认驱动接受 3.3 V 高电平、PWM 频率及独立方向输入。")
+        if c.get("logic_v") not in levels or not positive(c.get("pwm_hz")):
+            questions.append(f"确认驱动接受 {volts} 高电平、PWM 频率及独立方向输入。")
         enc=c.get("encoder") or {}
         if not isinstance(enc,dict):
             enc={}
         if "wheel_rpm" in (c.get("feedback") or []) or c.get("encoder"):
-            if enc.get("type")=="AB" and enc.get("level_v")==3.3 and positive(enc.get("counts_per_rev")):
-                notes.append("P01 · 可复用 3.3 V AB 编码器，先核对四倍频后的每轮计数和最高边沿率。")
+            if enc.get("type")=="AB" and enc.get("level_v") in levels and positive(enc.get("counts_per_rev")):
+                notes.append(f"P01 · 可复用 {enc['level_v']} V AB 编码器，先核对四倍频后的每轮计数和最高边沿率。")
             else:
-                issues.append("P02 · 需要每轮补装或适配 3.3 V AB 编码器。PWM 占空比不能证明实际轮速。")
+                issues.append(f"P02 · 需要每轮补装或适配 {volts} AB 编码器。PWM 占空比不能证明实际轮速。")
         for f in ("fault","current"):
             if f in (c.get("feedback") or []):
                 issues.append("PWM 排针无驱动器 "+f+" 回传，需附加采集或改用有反馈协议。")
@@ -79,7 +82,10 @@ def assess(c):
             questions.append("提供驱动协议版本、单位、字节序、超时策略和应答字段。")
         if mode=="uart" and (spec.get("level_v")!=3.3 or spec.get("format")!="8N1" or not positive(spec.get("baud"))):
             issues.append("当前接口仅适合 3.3 V TTL、8N1、有明确波特率的多通道驱动。")
-        if mode=="can" and spec.get("bitrate")!=500000:
+        if mode=="can" and h723 and (spec.get("bitrate") not in (125000,250000,500000,1000000)
+                                     or spec.get("data_bitrate") not in (None,2000000,5000000)):
+            issues.append("A1 的 FDCAN 位时序覆盖仲裁段 125k、250k、500k、1M 与数据段 2M、5M，其他速率需重新计算并验证。")
+        if mode=="can" and not h723 and spec.get("bitrate")!=500000:
             issues.append("当前 MCP2515 时序样例为 500 kbit/s，需重新计算并验证位时序。")
         notes.append("须按驱动手册逐项确认反馈能力。bench-v1 仅用于协议联调。")
     elif mode:
@@ -143,11 +149,15 @@ def summary(c):
         lines+=["## 核算","","|项目|估算值|","|---|---:|"]+[f"|{k}|{v}|" for k,v in a["calculated"].items()]
     if a["questions"] and not c.get("mode"):
         return "\n".join(lines)+"\n"
+    core=("|主控|STM32H723VGT6，三路 FDCAN 共享 10 KB 报文 RAM|STM32G474RET6 同为三路 FDCAN，每路固定 848 字节，换用需改板|",
+          "|车身运动|LSM6DS3TR-C 走 SPI|同焊盘可评估 ICM-42688-P，价格和寄存器不同，下单前核对手册|",
+          "|输入监测|INA226 加四端分流器，适用于当前低压范围|INA228 引脚相同，量程与寄存器不同，高压或缺货时评估|") if c.get("platform")=="h723-a1" else (
+          "|主控|Pico 加外置 CAN，复用模块方便|STM32G474 带 FDCAN 和定时器，省控制器芯片，需改板移植|",
+          "|车身运动|LSM6DS3 走 I²C|BMI270 可评估供货与噪声，初始化与焊盘需重审|",
+          "|输入监测|INA226 加四端分流器，适用于当前低压范围|高压可评估 INA228，成本与寄存器复杂度增加，不直接代换|")
     lines+=["","## 候选方案","",f"当前驱动候选为 {c.get('driver') or '待定'}。只在电机类型、接口和电气额定值都匹配时考虑复用。",
             "", "|功能|参考选择|备选与取舍|","|---|---|---|",
             "|驱动|有刷 PWM 可评估每轮一块 MD10C R3，轮速另采|两块双通道 RoboClaw 2x15A 可减少控制器数量，串口应答和编码器参数需重配。CAN 伺服需按电机与厂商协议另选|",
-            "|主控|Pico 加外置 CAN，复用模块方便|STM32G474 带 FDCAN 和定时器，省控制器芯片，需改板移植|",
-            "|车身运动|LSM6DS3 走 I²C|BMI270 可评估供货与噪声，初始化与焊盘需重审|",
-            "|输入监测|INA226 加四端分流器，适用于当前低压范围|高压可评估 INA228，成本与寄存器复杂度增加，不直接代换|",
+            *core,
             "", "计算仅覆盖直行均载。另核打滑转向、重心、驱动峰值持续时间、回生、布线压降和热降额。"]
     return "\n".join(lines)+"\n"

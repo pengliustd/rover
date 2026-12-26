@@ -3,6 +3,7 @@
 *.ecfg text eol=lf
 *.eprj3 text eol=lf
 *.cmd text eol=crlf
+*.sh text eol=lf
 *.tsv -text
 *.png binary
 *.zip binary

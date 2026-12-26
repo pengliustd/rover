@@ -13,6 +13,7 @@ for (const [key, doc] of [["schematic",pages[0]],["pcb",boards[0]]]) {
   const tab = await eda.dmt_EditorControl.openDocument(doc.uuid)
   if (!tab || !await eda.dmt_EditorControl.waitForDocumentReady(tab)) throw Error(doc.uuid)
   const pcb = key === "pcb"
+  if (pcb && __CLI__.args?.pours) out.poured = (await eda.pcb_PrimitivePour.rebuildAllCopperRegions()).length
   const text = await (pcb ? eda.pcb_Net : eda.sch_Netlist).getNetlist("JLCEDA")
   const parts = {}
   for (const c of Object.values(JSON.parse(text).components)) {

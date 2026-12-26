@@ -18,6 +18,7 @@ description: 在 Rover 项目每轮对话中读取和维护用户的持续要求
 
 - [选型](../rover-select/SKILL.md) 管理参数、计算、选型依据与案例。
 - [电路](../rover-eda/SKILL.md) 管理两板生成、复用、接口和防错检查。
+- [嘉立创命令行](../easyeda-cli/SKILL.md) 为官方 Skill，原样保留，更新时整目录替换。
 - [联调](../rover-bench/SKILL.md) 管理固件、调试台与七个验证场景。
 - [宣传视频](../rover-media/SKILL.md) 管理演示步骤、素材与字幕生成。
 - 跨领域改动后在根目录执行 `./skills/rover.cmd test` 或 `python3 -B skills/rover.py test`。涉及 EDA 时再执行 `check --eda`，完成后确认本次创建的会话关闭。

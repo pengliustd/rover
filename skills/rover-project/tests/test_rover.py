@@ -1,5 +1,6 @@
 import ast
 import json
+import os
 import socket
 import threading
 import time
@@ -12,6 +13,7 @@ import struct
 import tempfile
 import unittest
 import zipfile
+from collections import Counter
 
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[2]))
 import rover
@@ -19,12 +21,41 @@ from drive import Monitor, targets, axes, encode, decode
 from console import simulate, csv_data, Session, server, take45
 from subtitles import render
 from compare_power import compare
+import inspect_eda as eda
 from inspect_eda import compare as net_compare
 from boards import board
+import boards as a0
+import a1
+import header
+from copper import strengthen
+from geometry import audit,placement
+from router import Board
 
 class Scenarios(unittest.TestCase):
     def setUp(self):
         self.c=rover.read(rover.BENCH)
+
+    def test_eda_client_selection(self):
+        for name in ("detect-easyeda-cli.ps1","detect-easyeda-cli.sh"):
+            self.assertTrue((eda.DETECTOR/name).is_file())
+        ready=dict(ok=True,ambiguous=False,warnings=[],executable="C:/eda/lceda-pro.exe",
+                   selected=dict(cliCapable=True,probeError=""))
+        broken=dict(selected=dict(cliCapable=False,probeError="exit 3"))
+        self.addCleanup(eda.executable.cache_clear)
+        with patch.dict(os.environ):
+            os.environ.pop("ROVER_EDA",None)
+            for change,problem in [({},None),(dict(ok=False),"未找到"),
+                                   (dict(ambiguous=True),"ROVER_EDA"),(broken,"exit 3")]:
+                eda.executable.cache_clear()
+                with patch.object(eda,"detect",return_value={**ready,**change}):
+                    if problem:
+                        with self.assertRaisesRegex(RuntimeError,problem):
+                            eda.executable()
+                    else:
+                        self.assertEqual(eda.executable(),ready["executable"])
+            eda.executable.cache_clear()
+            os.environ["ROVER_EDA"]="D:/other/easyeda-pro.exe"
+            self.assertEqual(eda.executable(),"D:/other/easyeda-pro.exe")
 
     def test_1_requirements_and_limits(self):
         self.assertGreater(len(rover.assess({})["questions"]),10)
@@ -42,13 +73,13 @@ class Scenarios(unittest.TestCase):
 
     def test_2_mechanics_and_exports(self):
         for wifi,name in [(False,"Core"),(True,"Dock")]:
-            facts=rover.verify(rover.PROJECT,wifi)
+            facts=rover.verify(rover.A0,wifi)
             self.assertGreater(facts["traces"],0)
-            report=rover.read(rover.PROJECT/(name+"-drc.json"))
+            report=rover.read(rover.A0/(name+"-drc.json"))
             self.assertEqual(report["pcb_state"],"passed")
             self.assertFalse(report["mismatches"] or report["sch_drc"])
             self.assertEqual(facts["pins"],report["pins"])
-            with zipfile.ZipFile(rover.PROJECT/"REVIEW_ONLY"/(name+"-DRAFT.zip")) as z:
+            with zipfile.ZipFile(rover.A0/"REVIEW_ONLY"/(name+"-DRAFT.zip")) as z:
                 self.assertIsNone(z.testzip())
                 self.assertEqual(z.read("Drill_NPTH_Through.DRL").count(b"X"),4)
             parts={p.ref:dict(value=p.value,footprint=p.package,
@@ -58,7 +89,7 @@ class Scenarios(unittest.TestCase):
             self.assertTrue(net_compare(parts,wifi))
         with tempfile.TemporaryDirectory() as d:
             root=pathlib.Path(d)/"copy"
-            shutil.copytree(rover.PROJECT,root)
+            shutil.copytree(rover.A0,root)
             pcb=root/"Core/pcb/Core.epcb2"
             pcb.write_text(pcb.read_text(encoding="utf8").replace('"padNet":"SH_N"','"padNet":"SH_P"'),encoding="utf8")
             with self.assertRaisesRegex(ValueError,"PAD_NET"):
@@ -180,8 +211,8 @@ class Scenarios(unittest.TestCase):
         self.assertEqual(edges,["+NO_RPM_RR","-NO_RPM_RR","+IDLE_POWER","-IDLE_POWER"])
 
     def test_output_paths(self):
-        for arg in ("A0","hardware/A0","output/hardware/A0",rover.PROJECT):
-            self.assertEqual(rover.hardware_dir(arg),rover.PROJECT)
+        for arg in ("A0","hardware/A0","output/hardware/A0",rover.A0):
+            self.assertEqual(rover.hardware_dir(arg),rover.A0)
         for arg in ("output/../skills",rover.SKILLS,"../../unintended"):
             with self.assertRaises(ValueError):
                 rover.hardware_dir(arg)
@@ -219,3 +250,106 @@ class Scenarios(unittest.TestCase):
                     client.close()
                     http.shutdown()
                     worker.join(2)
+
+class A1(unittest.TestCase):
+    def test_contract_keeps_the_mechanical_interface(self):
+        size,holes,parts=a1.core()
+        self.assertEqual((size,holes,a1.HOST,a1.HEADER),(a0.SIZE,a0.HOLES,a0.HOST,a0.HEADER))
+        self.assertEqual(a1.dock()[:2],(a0.board(True)[0],a0.HOLES))
+        for name,d in a1.boards().items():
+            pins=Counter(n for p in d["board"][2] for _,n in p.pins if n)
+            self.assertFalse([n for n,k in pins.items() if k<2],name)
+            self.assertFalse(placement(*d["board"],a1.extent),name)
+            self.assertTrue(a1.saved(name)["lines"])
+        by={p.ref:dict(p.pins) for p in parts}
+        for i in (1,2,3):
+            self.assertEqual([by[f"U{6+i}"][k] for k in ("TXD","RXD","CANH","CANL","VCC","VIO")],
+                             [f"CAN{i}_TX",f"CAN{i}_RX",f"CAN{i}_H",f"CAN{i}_L","5V","3V3"])
+        self.assertEqual([by["U6"][k] for k in ("IN+","IN-","VBUS")],["SH_P","SH_N","VBUS_F"])
+
+    def test_supply_options_cannot_short_the_rails(self):
+        parts={p.ref:p for p in a1.core()[2]}
+        for r,spare in (("R27","SB1"),("R29","SB2")):
+            (_,_,shared,x,y,*_),(_,_,rail,u,v,*_)=a1.pads(parts[r])
+            (_,_,other,s,t,*_),=a1.pads(parts[spare])
+            self.assertEqual((rail,other),("3V3","5V"))              # fitted on the side that harms nothing
+            self.assertNotIn(shared,("3V3","5V"))
+            self.assertAlmostEqual(abs(y-t),abs(y-v),delta=.05)       # one resistor, one shared pad, either side
+            self.assertTrue(x==u==s and (t-y)*(v-y)<0)
+
+    def test_changed_layout_rejects_saved_copper(self):
+        before=a1.fingerprint("Dock")
+        with patch.object(a1,"DOCK_SIZE",(133,76)):
+            self.assertNotEqual(a1.fingerprint("Dock"),before)
+            with self.assertRaisesRegex(ValueError,"route"):
+                a1.saved("Dock")
+
+    def test_emitted_files(self):
+        for name in ("Core","Dock"):
+            facts=rover.reread(rover.PROJECT,name)
+            self.assertTrue(all(p["islands"]==1 for p in facts["planes"].values()))
+        def broken(change):
+            with tempfile.TemporaryDirectory() as d:
+                root=pathlib.Path(d)
+                shutil.copytree(rover.PROJECT/"Dock",root/"Dock")
+                f=root/"Dock/pcb/Dock.epcb2"
+                rows=f.read_text(encoding="utf8").split("\n")
+                f.write_text("\n".join(change(rows)),encoding="utf8",newline="\n")
+                with self.assertRaises(ValueError) as e:
+                    rover.reread(root,"Dock")
+                return str(e.exception)
+        def first(rows,*keys):
+            return next(i for i,r in enumerate(rows) if all(k in r for k in keys))
+        def swap(rows):
+            i=first(rows,'"PAD_NET"','"padNet":"HOST_TX"'); rows[i]=rows[i].replace("HOST_TX","HOST_RX"); return rows
+        def cut(rows):
+            del rows[first(rows,'"type":"LINE"','"netName":"P_TX"')]; return rows
+        def bridge(rows):
+            i=first(rows,'"type":"LINE"','"netName":"HOST_TX"'); rows[i]=rows[i].replace('"netName":"HOST_TX"','"netName":"HOST_RX"'); return rows
+        self.assertIn("J1",broken(swap)+broken(swap))
+        self.assertIn("open",broken(cut))
+        self.assertIn("clearance",broken(bridge))
+
+    def test_router_output_passes_the_independent_audit(self):
+        def chip(ref,x,y,angle,a,b):
+            return a1.Part(ref,"x","C0603",(x,y),angle,[("1",a),("2",b)])
+        parts=[chip("C1",4,4,0,"A","GND"),chip("C2",14,4,0,"B","A"),chip("C3",9,9,90,"B","GND"),chip("C4",9,3,90,"C","GND"),chip("C5",14,9,0,"C","GND")]
+        size=(18,12)
+        zones=[(15,"GND",[(.5,.5),(17.5,.5),(17.5,11.5),(.5,11.5)])]
+        b=Board(size,[],parts,a1.pads,zones,[],[],[],[])
+        self.assertEqual(b.run({"GND"},log=False),([],[]))
+        lines,vias=b.copper()
+        lines,vias,_=strengthen(size,[],parts,a1.pads,[],zones,lines,vias,([],[]),{"GND"},{},5)
+        self.assertEqual(audit(size,[],parts,a1.pads,lines,vias,zones)[0],[])
+        self.assertTrue(audit(size,[],parts,a1.pads,lines[1:]+[("A",1,4,4,14,9,.2)],vias,zones)[0])
+
+    def test_header_matches_the_board(self):
+        nets={s.split()[1] for s in a1.MCU.values()}
+        plain={"GND","3V3","3V3A","VCAP1","VCAP2","XIN","XOUT","NRST","BOOT0"}
+        self.assertEqual(nets-plain,set(header.AF)|set(header.GPIO))
+        for rate,tq in ((125000,80),(500000,80),(1000000,80),(2000000,40),(5000000,16)):
+            p,a,b=header.timing(rate,tq)
+            self.assertEqual(header.CLOCK,rate*p*(1+a+b))
+            self.assertTrue(.74<=(1+a)/(1+a+b)<=.81)
+        with self.assertRaises(ValueError):
+            header.timing(3000000,16)
+        self.assertEqual((rover.PROJECT/"rover_a1.h").read_text(encoding="utf8"),header.render(rover.read(rover.PROJECT/"profile.json")))
+
+    def test_selection_knows_the_platform(self):
+        c=rover.read(rover.BENCH_A1)
+        rover.preflight(c,True)
+        old=rover.read(rover.BENCH)
+        for q in (c,old):
+            q["encoder"]["level_v"]=5
+        self.assertFalse(rover.assess(c)["issues"])
+        self.assertTrue(rover.assess(old)["issues"])
+        for q in (c,old):
+            q.update(mode="can",driver="bench-v1 CAN fixture")
+            q["can"]["bitrate"]=1000000
+        self.assertFalse(rover.assess(c)["issues"])
+        self.assertTrue(rover.assess(old)["issues"])
+        c["can"]["data_bitrate"]=3000000
+        self.assertTrue(rover.assess(c)["issues"])
+        c["platform"]="unknown"
+        with self.assertRaises(ValueError):
+            rover.preflight(c,False)
