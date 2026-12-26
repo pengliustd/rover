@@ -27,7 +27,9 @@
         "uuid": "9551827f676b5cc1",
         "name": "Core",
         "board": "4b18ae09f7445ce7",
-        "source": ""
+        "source": "",
+        "version": "1798281874619",
+        "updateTime": 1798281874619
       }
     },
     "sheets": {
@@ -36,7 +38,9 @@
         "title": "Circuit",
         "schematic_uuid": "9551827f676b5cc1",
         "zIndex": 1,
-        "source": ""
+        "source": "",
+        "version": "1798281874619",
+        "updateTime": 1798281874619
       }
     },
     "pcbs": {
@@ -50,11 +54,11 @@
     },
     "panels": {},
     "blockSymbols": {},
-    "simSchematics": {},
-    "simulations": {},
     "owner": {
       "uuid": "3479361938eb53e853176d3fddf058a8"
-    }
+    },
+    "simSchematics": {},
+    "simulations": {}
   },
   "config": {
     "defaultSheet": "17d75574d6c85222",

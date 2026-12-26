@@ -6,6 +6,7 @@
 - 两板生成、修改、接口锁定、网表回读和规则检查见 [rover-eda](skills/rover-eda/SKILL.md)。
 - 仅用 skills 重建或迁移见[迁移指南](skills/rover-project/references/迁移.md)。已有工程用 `portable` 试复建，空目录运行 `restore`。
 - 调用嘉立创客户端见 [easyeda-cli](skills/easyeda-cli/SKILL.md)，读写格式见 [easyeda-format](skills/easyeda-format/SKILL.md)，文件夹工程和离线工具见 [easyeda-eprj3](skills/easyeda-eprj3/SKILL.md)。按[来源记录](skills/rover-project/references/嘉立创技能来源.md)维护原包，项目经验写到 rover-eda。
+- [JST 多板接口与预算](skills/rover-eda/references/JST线束.md)、[Wi-Fi 选型](skills/rover-select/references/wifi.md)和 [Core J4 原厂 CAN 升级](skills/rover-bench/references/CAN升级.md)为通用底板设计依据，保持接口和固件映射一致。
 - 控制、日志、复现和台架验证见 [rover-bench](skills/rover-bench/SKILL.md)。
 - 录屏、口播、分镜和字幕见 [rover-media](skills/rover-media/SKILL.md)。
 

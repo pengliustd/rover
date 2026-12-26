@@ -12,6 +12,13 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from drive import targets, Monitor, WHEELS
 
+def bridge_address(address):
+    """Plain IPv4 or hostname uses J1. An explicit TCP port selects J1 through J4."""
+    host,sep,port=address.partition(":")
+    if not host or any(c.isspace() for c in host) or (sep and port not in ("8766","8767","8768","8769")):
+        raise ValueError("调试底板地址应为 IP 或 IP:8766 至 IP:8769。")
+    return host,int(port) if sep else 8766
+
 def simulate(ms,v,w,age,load,drop,mon,prev,mode):
     goal=targets(v,w) if age<=400 else [0]*4
     rpm=[round(x+(r-x)*.38,2) for r,x in zip(goal,prev)]
@@ -34,11 +41,11 @@ def csv_data(rows):
     w=csv.writer(out)
     w.writerow(["source","mode","ms","v","a","w","wh","age_ms","still","gap_ms","armed"]+
                [f"{k}_{i}" for k in ("target","rpm","motor_a","fault") for i in WHEELS]+
-               ["ax","ay","az","gx","gy","gz","flags","edges"])
+               ["ax","ay","az","gx","gy","gz","flags","edges","dock_port"])
     for d in rows:
         w.writerow([d[k] for k in ("source","mode","ms","v","a","w","wh","age_ms","still","gap_ms","armed")]+
                    [v for k in ("target","rpm","motor_a","fault","acc","gyro") for v in d[k]]+
-                   [" ".join(d["flags"])," ".join(d["edges"])])
+                   [" ".join(d["flags"])," ".join(d["edges"]),d.get("dock_port","")])
     return out.getvalue().encode("utf-8-sig")
 
 def take45(t):
@@ -58,10 +65,12 @@ class Session:
         self.take=take
         self.start_take=threading.Event()
         self.bridge=bridge
+        self.address=bridge_address(bridge) if bridge else None
+        self.dock_port="J%d"%(self.address[1]-8765) if self.address else ""
         self.lock=threading.Lock()
         self.rows=deque(maxlen=36000)
         self.events=deque(maxlen=60)
-        self.cmd=(0,0,0,"","can",time.monotonic())
+        self.cmd=(0,0,0,"","can",0 if bridge else time.monotonic())
         self.error="等待设备" if bridge else ""
         self.closed=threading.Event()
 
@@ -78,6 +87,7 @@ class Session:
 
     def push(self,row):
         row["source"]="bridge" if self.bridge else "sim"
+        row["dock_port"]=self.dock_port
         with self.lock:
             self.rows.append(row)
             for edge in row["edges"]:
@@ -86,7 +96,7 @@ class Session:
 
     def state(self):
         with self.lock:
-            return {"live":bool(self.bridge),"error":self.error,"take":self.take,"events":list(self.events),
+            return {"live":bool(self.bridge),"dock_port":self.dock_port,"error":self.error,"take":self.take,"events":list(self.events),
                     "data":self.rows[-1] if self.rows else None}
 
     def loop(self):
@@ -109,7 +119,7 @@ class Session:
 
     def receive(self):
         try:
-            with socket.create_connection((self.bridge,8766),3) as sock:
+            with socket.create_connection(self.address,3) as sock:
                 sock.settimeout(.08)
                 buf=b""
                 last=time.monotonic()
@@ -125,11 +135,13 @@ class Session:
                         chunk=sock.recv(4096)
                     except socket.timeout:
                         continue
-                    if not chunk or len(buf)>4096:
+                    if not chunk:
                         raise OSError("连接关闭或帧过长")
                     buf+=chunk
                     while b"\n" in buf:
                         line,buf=buf.split(b"\n",1)
+                        if len(line)>4096:
+                            raise OSError("遥测帧过长")
                         try:
                             d=json.loads(line)
                             csv_data([dict(d,source="bridge")])
@@ -139,6 +151,8 @@ class Session:
                             continue
                         self.push(d)
                         last=time.monotonic()
+                    if len(buf)>4096:
+                        raise OSError("遥测帧过长")
         except OSError as e:
             with self.lock:
                 self.error=str(e)
@@ -209,7 +223,7 @@ def server(port,session,logs):
 def serve(port,bridge,take,logs):
     session=Session(bridge,take)
     with server(port,session,logs) as http:
-        print("http://127.0.0.1:%d  "%http.server_port+("设备 "+bridge if bridge else "离线模拟"),flush=True)
+        print("http://127.0.0.1:%d  "%http.server_port+("设备 "+bridge+" · "+session.dock_port if bridge else "离线模拟"),flush=True)
         threading.Thread(target=session.loop,daemon=True).start()
         try:
             http.serve_forever()

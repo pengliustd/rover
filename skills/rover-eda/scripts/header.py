@@ -1,5 +1,6 @@
 """C header for the MCU firmware, generated from the same contract as the PCB."""
 from g0 import AF,GPIO,MCU,PART,check
+from interconnect import BAUD
 
 # STM32G0B1, voltage range 1. AHB, APB and the shared FDCAN divider all /1.
 HSE=25_000_000
@@ -36,6 +37,7 @@ def render(c):
         "   Pin and clock plan only. The firmware has not been ported or run yet. */","#pragma once","",f'#define ROVER_MODE_{c["mode"].upper()} 1',
         f'#define ROVER_WHEEL_DIAMETER_MM {c["wheel_mm"]}',f'#define ROVER_TRACK_MM {c["track_mm"]}',f'#define ROVER_RATED_WHEEL_RPM {c["rated_wheel_rpm"]}',f'#define ROVER_ENCODER_CPR_X4 {enc.get("counts_per_rev",0)}',
         f'#define ROVER_PWM_HZ {c.get("pwm_hz",16000)}',f'#define ROVER_CAN_BUS {bus}',
+        f'#define ROVER_HOST_UART_BAUD {BAUD} /* J1 pin 3 TX, pin 5 RX. 3.3 V 8N1. */',
         f'#define ROVER_CAN_NODES {{{", ".join(map(str,can.get("nodes",[1,2,3,4])))}}}   /* FL FR RL RR */',"",
         "/* HSE crystal, VOS range 1, AHB/APB /1. USB from PLLQ. FDCAN from PCLK1 /1. */",
         f"#define ROVER_HSE_HZ {HSE}",f"#define ROVER_PLL_M {PLL_M}",f"#define ROVER_PLL_N {PLL_N}",
@@ -46,5 +48,8 @@ def render(c):
         sjw=min(4,b-1)
         out.append(f"#define ROVER_FDCAN_{label} {{{p}, {a}, {b}, {sjw}}}   /* HAL prescaler, seg1, seg2, sjw */")
     out+=["","/* Configure VDDIO2 and clear the UCPD1 pull-down on PB15 before enabling PWM.",
+          "   Check UCPD2 pull-downs on PD0/PD1 before enabling application FDCAN1.",
+          "   J4 ROM maintenance uses AN5405 FD+BRS 250k/1M, independent of application timing.",
+          "   JP4 open in normal service. PE12 stays released until the local enable checks pass.",
           "   X(name, port, pin, alternate function or -1, function, LQFP100 pin) */","#define ROVER_PINS(X) \\"," \\\n".join(rows),""]
     return "\n".join(out)

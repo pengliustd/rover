@@ -131,8 +131,8 @@ IC = {
 }
 HEIGHTS = {
     **{name: dims[2] for name,dims in {**CHIPS, **IC}.items()},
-    "XH2": 7, "XH3": 7, "XH4": 7, "HDR2": 8.5, "HDR5": 8.5, "HDR4_DOWN": 1.2,
-    "HDR4_SOCKET": 8.5, "PICO40": 6.6, "USBC16": 3.2, "TS1187A": 4.3, "RN4": .55,
+    "XH2": 7, "XH3": 7, "XH4": 7, "XH5": 7, "HDR2": 8.5, "HDR5": 8.5,
+    "PICO40": 6.6, "USBC16": 3.2, "TS1187A": 4.3, "RN4": .55,
     "SMA": 2.3, "IND4030": 3, "LGA14": 1, "XTAL3225": .85, None: 0,
 }
 
@@ -140,8 +140,6 @@ HEIGHTS = {
 def model(p):
     if not p.fit or p.package in ("TP15", "OPT0603"):
         return None
-    if p.package == "HDR4":
-        return "HDR4_SOCKET" if p.value.startswith("Socket") else "HDR4_DOWN"
     return p.package
 
 
@@ -181,19 +179,6 @@ def connector(s, pads):
         s.box(0,d-.35,c-a-1.48,.7,1.4,z-1.4,IVORY)
         s.box(0,d-.51,3.4,1.02,z-1.4,z,IVORY)
         low, high = -3.3, z-.8
-    elif s.name == "HDR4_DOWN":
-        # Header mounted on the opposite side of the 1.6 mm Core PCB.
-        s.box(0,0,10.16,2.5,-4.1,-1.6,BLACK)
-        low, high = -10.1, z
-    elif s.name == "HDR4_SOCKET":
-        s.box(0,0,10.16,2.5,0,z-1,BLACK)
-        for y in (-.9,.9):
-            s.box(0,y,10.16,.7,z-1,z,BLACK)
-        for x,*_ in pads:
-            for sign in (-1,1):
-                s.box(x+sign*.935,0,.67,1.1,z-1,z,BLACK)
-            s.box(x,0,1.2,1.1,z-1,z-.97,GOLD)
-        low, high = -3.2, .01
     else:
         s.box(0,0,len(pads)*2.54,2.5,0,2.5,BLACK)
         low, high = -3, z

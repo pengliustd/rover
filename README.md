@@ -7,6 +7,18 @@
 - [skills](skills/rover-project/SKILL.md) 存放任务书、对话要点、电气定义、工具和测试。
 - [output](output/README.md) 存放当前工程、BOM、审查资料、演示及宣传素材。
 
+## Wi-Fi 多板调试与 CAN 维护
+
+Dock 集成 Pico W，J5 外接稳压 5 V。四个 JST-XH 五针口各接一块 Core，前两路用硬件串口，后两路依赖 PIO 和 DMA。可同时监看，运动控制独占一路。Core J4 是独立的三针原厂 CAN FD 维护口。
+
+[线束示意](output/hardware/JST-harness.svg) · [端口清单](output/hardware/JST-harness.csv) · [Wi-Fi 选型](skills/rover-select/references/wifi.md) · [四口联调](skills/rover-bench/references/多板串口.md) · [CAN 升级](skills/rover-bench/references/CAN升级.md)
+
+```powershell
+.\skills\rover.cmd wifi --dock
+.\skills\rover.cmd link --count 4 --ma 250
+.\skills\rover.cmd can-check --help
+```
+
 ## 仅凭 skills 恢复
 
 把完整 `skills/` 复制到空目录，在该目录运行 `.\skills\rover.cmd restore`。已有硬件目录时命令会停止。无需移走当前工程即可运行 `.\skills\rover.cmd portable`，在临时目录验证复建。加 `--reroute` 可验证从零布线。

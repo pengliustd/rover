@@ -18,7 +18,7 @@ class StepModels(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
             project.generate(root,"Dock")
-            self.assertEqual(assembly(root,"Dock"),11)
+            self.assertEqual(assembly(root,"Dock"),sum(p.fit for p in boards.dock()[2]))
             pcb=root/"Dock/pcb/Dock.epcb2"
             data=pcb.read_text(encoding="utf8")
             pcb.write_text(data.replace('"3D Model":','"Missing":',1),encoding="utf8")
@@ -60,9 +60,10 @@ class StepModels(unittest.TestCase):
                     self.assertTrue(edges)
                     self.assertTrue(all(a != b and edges[b,a] == n for (a,b),n in edges.items()))
 
-    def test_same_footprint_can_have_different_assemblies(self):
+    def test_straight_cable_uses_matching_vertical_jst_at_both_ends(self):
         core, dock = [next(p for p in d["board"][2] if p.ref == "J1")
                       for d in boards.boards().values()]
         self.assertEqual(core.package, dock.package)
-        self.assertNotEqual(step_models.model(core), step_models.model(dock))
-        self.assertLess(step_models.height(core), step_models.height(dock))
+        self.assertEqual(step_models.model(core), "XH5")
+        self.assertEqual(step_models.model(core), step_models.model(dock))
+        self.assertEqual(step_models.height(core), step_models.height(dock))

@@ -70,8 +70,8 @@ class G0B1(unittest.TestCase):
                 self.assertEqual(g0.AF[f"M_ENC_{wheel}_{phase}"][0],f"TIM{timer}_CH{ch}")
         self.assertEqual(g0.AF["M_PWM_RR"],("TIM15_CH2",5))
         self.assertEqual(g0.MCU[54],"PB15 M_PWM_RR")
-        self.assertEqual(g0.MCU[49],"PB10 MOTOR_EN_N")
-        self.assertEqual(g0.MCU[50],"PB11 PWM_OE_N")
+        self.assertEqual(g0.MCU[45],"PE12 MOTOR_EN_N")
+        self.assertEqual(g0.MCU[47],"PE14 PWM_OE_N")
         for bad in ({70:"PA11 CAN1_RX"},{64:"VDDIO2 GND"},{74:"PA14 BOOT0"}):
             with self.assertRaises(ValueError):
                 g0.check(mcu=g0.MCU|bad)

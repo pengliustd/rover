@@ -12,9 +12,17 @@
 
 需要在恢复时一并生成原生铺铜与审查导出，可在全新目录直接运行 `restore --preview --fill`。已有硬件目录时改用 `check --preview --fill`。跨系统可用 `python3 -B skills/rover.py restore`。了解[迁移与独立复建](../skills/rover-project/references/迁移.md)。
 
+## 用 Wi-Fi 调试多块核心板
+
+底板使用 Pico W 和四个独立的 JST-XH 五针接口。J5 外接稳压 5 V。J1、J2 使用硬件串口，J3、J4 需 PIO 和 DMA。查看[接线图](hardware/JST-harness.svg)、[压接表](hardware/JST-harness.csv)、[部署与联调](../skills/rover-bench/references/多板串口.md)和[模块选型](../skills/rover-select/references/wifi.md)。
+
+- `.\skills\rover.cmd wifi --dock` 查看现用板，去掉 `--dock` 列出所有 Wi-Fi 候选。
+- `.\skills\rover.cmd link --count 4 --ma 250 --size 400 --hz 10` 核对线序并估算电流、压降和遥测占用。
+- Core J4 是三针 CAN FD 维护口。首次装配核对启动选项，升级前断开动力和其他设备。见[原厂引导与镜像预检](../skills/rover-bench/references/CAN升级.md)。
+
 ## 在嘉立创 EDA 专业版看器件
 
-关闭旧预览，打开上面链接对应的本地 `.eprj3` 文件。进入相应 PCB 后重新打开 **3D 预览**。首次从嘉立创系统库加载器件可能需要联网。不要将单独的 PCB 文件从工程目录拆出。没有网络时直接双击 [3D.html](hardware/3D.html)，可切换核心板、底板和双板叠装，旋转、缩放或点选位号。
+关闭旧预览，打开上面链接对应的本地 `.eprj3` 文件。进入相应 PCB 后重新打开 **3D 预览**。首次从嘉立创系统库加载器件可能需要联网。不要将单独的 PCB 文件从工程目录拆出。没有网络时直接双击 [3D.html](hardware/3D.html)，可切换核心板、底板和JST 线束连接，旋转、缩放或点选位号。
 
 |板卡|外形及电源层|图纸及清单|原生验证后生成的截图|
 |---|---|---|---|

@@ -25,6 +25,31 @@
       "uuid": "5fc379e7b5c54544a2c384790480ecd6",
       "mpn": "STM32G0B1VET6",
       "manufacturer": "ST(意法半导体)"
+    },
+    "C157991": {
+      "uuid": "cfbe6d4d3d924618be3ab907d2b33969",
+      "mpn": "B5B-XH-A(LF)(SN)",
+      "manufacturer": "JST"
+    },
+    "C84276": {
+      "uuid": "23eb49b88709457ea19f5465e86bb2b5",
+      "mpn": "PESD3V3S2UT,215",
+      "manufacturer": "Nexperia(安世)"
+    },
+    "C10429": {
+      "uuid": "31f4cb333cd344a7afb439e95e378663",
+      "mpn": "SN74LVC2G17DBVR",
+      "manufacturer": "TI(德州仪器)"
+    },
+    "C404027": {
+      "uuid": "88f60e83a1884136937d97aed3b846ed",
+      "mpn": "TLV75533PDBVR",
+      "manufacturer": "TI(德州仪器)"
+    },
+    "C158012": {
+      "uuid": "7dd131312eb9424b9b42e425df3ee577",
+      "mpn": "B2B-XH-A(LF)(SN)",
+      "manufacturer": "JST"
     }
   },
   "models": {
@@ -57,18 +82,6 @@
       "title": "HDR-M-2.54_1x2",
       "uuid": "79b2e9f2d70a4d68a1b7098f27c6d4c5",
       "transform": "200,100,0,0,0,0,0,0,-118.11"
-    },
-    "HDR4_DOWN": {
-      "lookup": "C492403",
-      "title": "HDR-TH_4P-P2.54-V-M_1",
-      "uuid": "7a7e28266ec540cb8ed26b1c16b0864d",
-      "transform": "400.3929,98.425,0,0,180,0,0,0,55.12"
-    },
-    "HDR4_SOCKET": {
-      "lookup": "C2718488",
-      "title": "HDR-TH_4P-P2.54-V-F",
-      "uuid": "d187812051054f85879fcaa51a310d8e",
-      "transform": "419.6842,98.464,0,0,0,0,0,0,-118.11"
     },
     "HDR5": {
       "lookup": "C358687",
@@ -207,6 +220,12 @@
       "title": "CRYSTAL-SMD_4P-L3.2-W2.5-BL",
       "uuid": "ff2dfd5650294453a14147960efe1838",
       "transform": "125.984,98.425,0,0,0,0,0,0,0"
+    },
+    "XH5": {
+      "lookup": "C157991",
+      "title": "CONN-TH_XH2.50-LI-5P",
+      "uuid": "28061092445247ceba19dc4f3798b027",
+      "transform": "590.55,224.409,0,180,0,0,-0.039,17.717,-137.795"
     }
   }
 }

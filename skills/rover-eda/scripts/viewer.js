@@ -77,7 +77,8 @@ function walls(low,high,color,id=0) {
     face([low[i],low[j],high[j],high[i]],color,id);
   }
 }
-function assembly(name, base) {
+function assembly(name, offset=0) {
+  const base=0, start=vertices.length;
   const b=scene.boards[name], w=b.w, h=b.h, outline=[];
   function edge(xy,col) {
     const lo=xy.map(([x,y])=>point(x,y,base-thickness));
@@ -92,8 +93,8 @@ function assembly(name, base) {
     }
   }
   const [lo,hi]=edge(outline,0x987c49);
-  face(hi,0,0,texture(name,1));
-  face(lo.reverse(),0,0,texture(name,2));
+  face(hi,0,0,{...texture(name,1),offset});
+  face(lo.reverse(),0,0,{...texture(name,2),offset});
   function hole(x,y,r,col) {
     edge(Array.from({length:24},(_,i)=>[x+r*cos(-i*PI/12),y+r*sin(-i*PI/12)]),col);
   }
@@ -115,23 +116,54 @@ function assembly(name, base) {
       face(top,color,id); face(bottom.reverse(),color,id);
     }
   }
+  for (let i=start;i<vertices.length;i++) vertices[i].x+=offset;
+}
+
+// A wiring illustration. Geometry is deliberately independent of the electrical length budget.
+function harness(offset) {
+  const j1 = name=>scene.boards[name].parts.find(p=>p[4]==='J1');
+  const [,a,y]=j1('Core'), [,dx,dy]=j1('Dock'), b=dx+offset;
+  for (const [x,v] of [[a,y],[b,dy]]) {
+    const box=z=>[[-6.6,-2.5],[6.6,-2.5],[6.6,1.8],[-6.6,1.8]].map(([u,w])=>point(x+u,v+w,z));
+    const lo=box(5.6),hi=box(12.1), id=labels.push('XHP-5 · 2.50 mm · 1 对 1 压接')-1;
+    walls(lo,hi,0xfff2d7,id); face(hi,0xfff2d7,id);
+  }
+  const colors=[0xf14a38,0x343c49,0x27b6e8,0x343c49,0xeeb83a];
+  const names=['5 V · Dock → Core','GND','TX · Core → Dock','GND','RX · Dock → Core'];
+  for (let k=0;k<5;k++) {
+    const shift=(k-2)*2.5, id=labels.push('J1 ↔ J1  /  '+(k+1)+' 脚  /  '+names[k])-1;
+    let last;
+    for (let j=0;j<=56;j++) {
+      const t=j/56, q=t*PI;
+      const x=a+shift+(b-a)*(.5-.5*cos(q)), v=y+(dy-y)*t-(21+shift*.7)*sin(q)**2;
+      const z=12+14*sin(q);
+      const ux=(b-a)*.5*sin(q), uz=14*cos(q), m=hypot(ux,uz);
+      const ring=Array.from({length:8},(_,i)=>{
+        const u=.74*cos(i*PI/4), r=.74*sin(i*PI/4);
+        return point(x+u*uz/m,v+r,z-u*ux/m);
+      });
+      if (last) walls(last,ring,colors[k],id);
+      last=ring;
+    }
+  }
 }
 
 function load(name) {
   mode=name; faces=[]; vertices=[]; selected=0;
   labels=['单击器件查看位号和型号'];
   const b=scene.boards[name==='Both'?'Dock':name];
-  // The 8.5 mm socket mates with the 2.5 mm header beneath the 1.6 mm Core.
-  const gap = name==='Both'?8.5+2.5+thickness:0;
-  bounds={w:b.w,h:b.h,z:gap/2};
-  if (name!=='Core') assembly('Dock',0);
-  if (name!=='Dock') assembly('Core',gap);
+  const together=name==='Both', offset=together?scene.boards.Core.w+16:0;
+  bounds={w:b.w+offset,h:b.h,z:together?10:0};
+  if (name!=='Core') assembly('Dock',offset);
+  if (name!=='Dock') assembly('Core');
+  const count=labels.length-1;
+  if (together) harness(offset);
   $('info').textContent=labels[0];
-  $('stats').textContent=b.w+' × '+b.h+' mm  ·  '+(gap?'双板各':'')+
-    b.layers+' 层  ·  '+(labels.length-1)+' 个器件';
+  $('stats').textContent=(together?'JST-XH 5P  ·  双板各':b.w+' × '+b.h+' mm  ·  ')+
+    b.layers+' 层  ·  '+count+' 个器件';
   for (const e of document.querySelectorAll('[data-board]'))
     e.setAttribute('aria-pressed',e.dataset.board===mode);
-  preset('iso');
+  preset(together?'top':'iso');
 }
 
 const views={iso:[-.51,.91],top:[0,PI/2],side:[0,0],bottom:[0,-PI/2]};
@@ -159,7 +191,7 @@ function render() {
   pixels.fill(0); ids.fill(0); depth.fill(-Infinity);
   const A=cos(yaw), B=sin(yaw), C=cos(pitch), S=sin(pitch);
   const {w,h,z}=bounds, wide=Math.abs(A)*w+Math.abs(B)*h;
-  const tall=Math.abs(S)*(Math.abs(B)*w+Math.abs(A)*h)+Math.abs(C)*(21+z*2);
+  const tall=Math.abs(S)*(Math.abs(B)*w+Math.abs(A)*(h+(mode==='Both'?42:0)))+Math.abs(C)*(21+z*2);
   const scale=.92*zoom*min(W/wide,H/tall);
   const ox=W*.5+ratio*panX, oy=H*.5+ratio*panY;
   for (const p of vertices) {
@@ -207,7 +239,7 @@ function render() {
         let d=distances[j]+(x+.5-left)*dd, u,v;
         if (tex) {
           const q=((oy-line)/scale-(loop[0].z-z)*C)/S, dx=(x+.5-ox)/scale;
-          u=(w*.5+A*dx+B*q)*T; v=(h*.5+B*dx-A*q)*T;
+          u=(w*.5+A*dx+B*q-tex.offset)*T; v=(h*.5+B*dx-A*q)*T;
         }
         for (let k=y*W+x, stop=y*W+end;k<stop;k++,d+=dd) {
           let rgba=ink;

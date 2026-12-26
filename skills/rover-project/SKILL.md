@@ -14,6 +14,10 @@ description: 在 Rover 项目每轮对话中读取和维护用户要求、设计
 3. 同步修改对应领域的 SKILL.md、规则脚本、案例或测试。定位具体文件，避免只写一段历史摘要。新增内容可复用时写到 skills，本次工程与交付物写到 output。结束前检查新旧入口、命令与记录是否一致。
 4. 只保留本项目需要的对话要点。仓库可能公开，不写账号口令、令牌、Wi-Fi 密钥、个人绝对路径或无关聊天。仅在宿主能读写项目时维护记录，不依赖后台监听。
 
+## 跨板决策
+
+板间一律用 [JST-XH 五针线束](../rover-eda/references/JST线束.md)。调试底板集成 Wi-Fi，选型查[候选清单](../rover-select/references/wifi.md)。核对多个核心板的[桥接与供电](../rover-bench/references/多板串口.md)，预留 Core J4 [原厂 CAN FD 烧录](../rover-bench/references/CAN升级.md)。项目不附真实 Wi-Fi 密钥和实机固件。
+
 ## 项目入口
 
 只保留 `output/hardware/Core` 与 `output/hardware/Dock` 这一套工程，用 Git 查历史。两板都要四层。主控系列已确定为 STM32G0B1，当前工程选用 VET6。Windows 使用[项目内 Python](../runtime/README.md)。硬件变更后要验证客户端中的器件 3D、层叠、网表和 DRC。

@@ -15,15 +15,15 @@
 |15 PF0、16 PF1|HSE 晶体 OSC_IN、OSC_OUT，25 MHz。C20、C21 各 12 pF 为暂定值，须结合实际晶体负载电容、寄生和起振裕量复核。|
 |17 PF2|保留 NRST，复位按键对地，C19 100 nF。核查复位选项字节。|
 |70 PA11、71 PA12|USB FS DM、DP，使用默认引脚，不启用 PA9/PA10 重映射。|
-|73 PA13、74 PA14|SWDIO、SWCLK。PA14 兼作 BOOT0，复位时内部下拉。调试口保留 SWCLK，取消独立 BOOT 按键。|
+|73 PA13、74 PA14|SWDIO、SWCLK。PA14 兼作 BOOT0，复位时内部下拉。JP4 经 R36 的 1 kΩ 上拉进入系统维护，正常运行和使用 SWD 时断开。|
 
-上电时先确认电源稳定，按当前 G0 HAL 使用 `HAL_PWREx_ConfigPVM` 配置 VDDIO2 监测并确认 I/O 已解除隔离。PB15 兼作 UCPD1_CC2，上电下拉状态受 PA10 电平影响。按表 12 注 3，在配置右后轮 PWM 前触发 `SYSCFG_CFGR1.UCPD1_STROBE` 释放下拉。PB10 开漏控制 MOTOR_EN_N，保持释放直至 PWM 占空比归零、四路方向稳定且急停检查完成。PB11 回读 PWM_OE_N，高电平表示输出禁止。台架首试断开动力，用示波器检查复位、下载、超时和急停时的输出。
+上电时先确认电源稳定，按当前 G0 HAL 使用 `HAL_PWREx_ConfigPVM` 配置 VDDIO2 监测并确认 I/O 已解除隔离。PB15 兼作 UCPD1_CC2，上电下拉状态受 PA10 电平影响。按表 12 注 3，在配置右后轮 PWM 前触发 `SYSCFG_CFGR1.UCPD1_STROBE` 释放下拉。PE12 开漏控制 MOTOR_EN_N，保持释放直至 PWM 占空比归零、四路方向稳定且急停检查完成。PE14 回读 PWM_OE_N，高电平表示输出禁止。台架首试断开动力，用示波器检查复位、下载、超时和急停时的输出。
 
 ## 复用分配
 
 |功能|引脚和编号|外设|
 |---|---|---|
-|CAN1 RX / TX|PD12、PD13，65、66 脚|FDCAN1 AF3|
+|CAN1 RX / TX|PD0、PD1，78、79 脚|FDCAN1 AF3|
 |CAN2 RX / TX|PB12、PB13，51、52 脚|FDCAN2 AF3|
 |底板串口 TX / RX|PC4、PC5，33、34 脚|USART1 AF1|
 |串口 A TX / RX|PC0、PC1，21、22 脚|USART6 AF4|
@@ -41,6 +41,12 @@
 |RR|TIM1 PC8 / PC9 AF2|TIM15 CH2 PB15 AF5|PE15|
 
 四个支持正交编码的定时器各自独占一对 CH1 / CH2，按 RM0444 §21.3.22、§22.3.15 设 SMS=011、PSC=0，启用双通道边沿计数，按实际编码器设置滤波、极性和每圈四倍频计数。编码器默认 3.3 V。切换 5 V 前核实输出结构、输入容限、外部上拉及断电倒灌。四路 PWM 分布在三个定时器上，60 MHz 下 PSC=0、ARR=3749 可生成 16 kHz 边沿对齐波形。未保证三个定时器同时起相。
+
+## 原厂 CAN FD 维护
+
+Core J4 使用系统 ROM 指定的 PD0、PD1，应用和引导共用 U7。配置应用 FDCAN1 前按 DS13560 表 12 核对 UCPD2 下拉和 STROBE。Core J5 的 PB12、PB13 只用于应用 FDCAN2。引导期间 ROM 会检测 SPI2 和 I²C2，PB13 经 R37 的 4.7 kΩ 上拉，避免 CAN2 持续显性。电机使能与回读避开 PB10、PB11。R38 的 10 kΩ 上拉让 IMU_CS 在主控未接管时保持无效。
+
+首次装配用 SWD 确认 BOOT_LOCK、nBOOT1 与 nBOOT_SEL，实际升级时断开调试器和电机动力，按[原厂引导步骤](../../rover-bench/references/CAN升级.md)操作。升级用 250 kbit/s 仲裁和 1 Mbit/s 数据段，FD+BRS。以下时钟计划只适用于应用程序。
 
 ## 时钟与 FDCAN
 

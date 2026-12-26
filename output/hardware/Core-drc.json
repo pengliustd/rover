@@ -2,8 +2,8 @@
   "board": "Core",
   "client": "4.1.140",
   "format_files": 3,
-  "components": 118,
-  "pins": 486,
+  "components": 126,
+  "pins": 508,
   "mismatches": [],
   "sch_drc": {
     "warn/ATTRMATCHCODE": 1
@@ -13,6 +13,9 @@
       "rule": "ATTRMATCHCODE",
       "refs": [
         "U1",
+        "J1",
+        "U12",
+        "D6",
         "U2",
         "U6",
         "U7",
@@ -34,7 +37,7 @@
   "thickness_mil": 63.235,
   "poured": 5,
   "session_closed": true,
-  "models": 111,
+  "models": 119,
   "failures": [],
   "gerber": [
     "TopLayer.GTL",
@@ -42,13 +45,13 @@
     "InnerLayer2.G2",
     "BottomLayer.GBL"
   ],
-  "placements": 118,
+  "placements": 126,
   "npth": 6,
-  "via_drills": 396,
-  "step_parts": 111,
+  "via_drills": 405,
+  "step_parts": 119,
   "python": {
-    "components": 118,
-    "pins": 486,
+    "components": 126,
+    "pins": 508,
     "layers": 4,
     "stackup": [
       1,
@@ -58,27 +61,27 @@
     ],
     "pours": 5,
     "split_crossings": [],
-    "nets": 109,
+    "nets": 111,
     "min_gap": 0.154,
-    "tracks": 789,
-    "vias": 396,
+    "tracks": 834,
+    "vias": 405,
     "planes": {
       "GND": {
         "layer": 15,
-        "open": 95.0,
+        "open": 94.6,
         "islands": 1
       },
       "3V3": {
         "layer": 16,
-        "open": 91.6,
+        "open": 91.4,
         "islands": 1
       },
       "5V": {
         "layer": 16,
-        "open": 91.1,
+        "open": 90.9,
         "islands": 1
       }
     },
-    "fitted_models": 111
+    "fitted_models": 119
   }
 }

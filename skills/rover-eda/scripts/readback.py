@@ -39,6 +39,19 @@ def assembly(root,name):
             if any(merged.get(k)!=model.get(k) for k in ("3D Model","3D Model Title","3D Model Transform","Height")):
                 raise ValueError(f"{kind} {p.ref} 3D 模型、旋转或高度错误")
     return sum(p.fit for p in parts.values())
+def sheet_coordinates(row):
+    """Normalize the current editor's explicit y-up records to the generator's y-down space."""
+    if not isinstance(row,dict) or row.get("yAxisDirection")!="up":
+        return row
+    out=dict(row)
+    del out["yAxisDirection"]
+    for field in ("y","startY","endY","dotY1","dotY2","referY","centerY"):
+        if isinstance(out.get(field),(float,int)):
+            out[field]=-out[field]
+    if "points" in out:
+        out["points"]=[dict(pt,y=-pt["y"]) for pt in out["points"]]
+    return out
+
 def docs(path):
     out=[]; cur=None
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -46,7 +59,9 @@ def docs(path):
         if h["type"]=="DOCHEAD": cur=dict(kind=v["docType"],uuid=v["uuid"],rows={}); out.append(cur); continue
         k=(h["type"],h.get("id")); 
         if k not in cur["rows"] or h["ticket"]>cur["rows"][k][0]: cur["rows"][k]=(h["ticket"],v)
-    for d in out: d["rows"]={k:v for k,(_,v) in d["rows"].items() if v is not None}
+    for d in out:
+        sheet=d["kind"] in ("SCH_PAGE","SYMBOL")
+        d["rows"]={k:(sheet_coordinates(v) if sheet else v) for k,(_,v) in d["rows"].items() if v is not None}
     return out
 def stackup(rows):
     """Validate the actual enabled copper and top-to-bottom physical stack independently."""

@@ -43,12 +43,12 @@
 42,PE9,,NC,
 43,PE10,,NC,
 44,PE11,,NC,
-45,PE12,,NC,
+45,PE12,MOTOR_EN_N,"open drain, low = request enable",
 46,PE13,M_DIR_FR,output,
-47,PE14,,NC,
+47,PE14,PWM_OE_N,"input, high = outputs off or E-stop open",
 48,PE15,M_DIR_RR,output,
-49,PB10,MOTOR_EN_N,"open drain, low = request enable",
-50,PB11,PWM_OE_N,"input, high = outputs off or E-stop open",
+49,PB10,,NC,
+50,PB11,,NC,
 51,PB12,CAN2_RX,FDCAN2_RX,3
 52,PB13,CAN2_TX,FDCAN2_TX,3
 53,PB14,M_PWM_FR,TIM15_CH1,5
@@ -63,8 +63,8 @@
 62,PD11,LED_ERR,"output, high = on",
 63,VSS,GND,fixed,
 64,VDDIO2,3V3,fixed,
-65,PD12,CAN1_RX,FDCAN1_RX,3
-66,PD13,CAN1_TX,FDCAN1_TX,3
+65,PD12,,NC,
+66,PD13,,NC,
 67,PD14,,NC,
 68,PD15,,NC,
 69,PA10,,NC,
@@ -76,8 +76,8 @@
 75,PA15,M_ENC_FR_A,TIM2_CH1,2
 76,PC8,M_ENC_RR_A,TIM1_CH1,2
 77,PC9,M_ENC_RR_B,TIM1_CH2,2
-78,PD0,,NC,
-79,PD1,,NC,
+78,PD0,CAN1_RX,FDCAN1_RX,3
+79,PD1,CAN1_TX,FDCAN1_TX,3
 80,PD2,,NC,
 81,PD3,,NC,
 82,PD4,,NC,

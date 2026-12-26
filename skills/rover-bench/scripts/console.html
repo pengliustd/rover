@@ -106,7 +106,7 @@ function render(d){
 async function tick(){
  try{const s=await (await fetch('/state',{signal:AbortSignal.timeout(600)})).json()
  live=s.live;take=s.take;good=!!s.data&&!s.error; $('sim').hidden=live||take;$('mode').disabled=live||take
- $('modeTag').textContent=live?(s.data?.armed?'实机 · 已使能':'实机 · 禁止输出'):take?'离线模拟 · 自动演示':'离线模拟'
+ $('modeTag').textContent=live?('实机 · '+s.dock_port+(good?(s.data?.armed?' · 核心板已使能':' · 禁止输出'):' · 未连接')):take?'离线模拟 · 自动演示':'离线模拟'
  if(!good)throw Error(s.error||'等待遥测')
  $('events').innerText=s.events.map(([t,e,p])=>fmt(t/1000)+' s    '+e+'    '+fmt(p)+' W').join('\n')||'暂无事件'
  if(live)$('mode').value=s.data.mode

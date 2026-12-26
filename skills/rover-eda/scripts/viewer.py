@@ -106,7 +106,7 @@ header,footer,main{padding:8px}.controls button,button{padding:6px 8px}.hint{dis
 <body>
 <header>
 <div class="pair"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>ROVER</b><h1>3D 装配预览</h1></div>
-<nav aria-label="板卡"><button data-board="Core">核心板 Core</button><button data-board="Dock">底板 Dock</button><button data-board="Both">双板叠装</button></nav>
+<nav aria-label="板卡"><button data-board="Core">核心板 Core</button><button data-board="Dock">底板 Dock</button><button data-board="Both">JST 线束连接</button></nav>
 </header>
 <main>
 <div class="bar"><span id="stats"></span><span class="hint">拖动旋转 · 滚轮缩放 · 右键平移 · 单击查看器件</span></div>
@@ -116,6 +116,6 @@ header,footer,main{padding:8px}.controls button,button{padding:6px 8px}.hint{dis
 <div class="controls"><button id="minus" aria-label="缩小">−</button><span id="percent"></span><button id="plus" aria-label="放大">＋</button><button id="reset">复位</button></div>
 </div></div>
 </main>
-<footer><span>器件外形、高度和叠装间隙仅为示意，请按实物及厂商图纸复核。</span><span>离线预览 · 使用方向键旋转，双击复位</span></footer>
+<footer><span>器件外形、高度和线束走向仅为示意，请按实物及厂商图纸复核。</span><span>离线预览 · 使用方向键旋转，双击复位</span></footer>
 <script>
 "use strict";"""

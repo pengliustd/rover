@@ -65,7 +65,7 @@ def preflight(c,demo):
 
 def build(root,c,demo,replace=False):
     """Regenerate the current board set in scratch space, then publish checked files."""
-    import preview,project,viewer,header,step_models
+    import preview,project,viewer,header,step_models,interconnect
     preflight(c,demo)
     root=hardware_dir(root)
     if root.exists() and not replace:
@@ -77,6 +77,7 @@ def build(root,c,demo,replace=False):
         json_file(target/"profile.json",c)
         write(target/"selection.md",summary(c))
         write(target/"rover.h",header.render(c))
+        interconnect.export(target)
         parts=[]
         for name,d in boards.boards().items():
             project.generate(target,name)
@@ -110,7 +111,9 @@ def reread(root,name):
     return {k:v for k,v in facts.items() if k not in ("netlist_diff","problems","detail","board")}
 
 def check(root,eda=False,preview=False,fill=False):
+    import interconnect
     root=hardware_dir(root)
+    interconnect.wiring()
     failures=[]
     for name,d in boards.boards().items():
         try:
@@ -213,7 +216,8 @@ def portable(*,reroute=False):
                 raise RuntimeError(f"迁移 {command} 失败\n{p.stdout}{p.stderr}")
         output=root/"output"
         files=["README.md","docs/接口.md","docs/验证.md","media/分镜.md","media/console.png","hardware/rover.h",
-               "hardware/Core-pinout.csv","hardware/layout.svg","hardware/3D.html","hardware/selection.md",
+               "hardware/Core-pinout.csv","hardware/JST-harness.csv","hardware/JST-harness.svg",
+               "hardware/layout.svg","hardware/3D.html","hardware/selection.md",
                "hardware/profile.json"]
         files.extend(f"media/rover-{t}s.srt" for t in (15,45,90))
         for name in boards.boards():
@@ -235,8 +239,15 @@ def native_flags(q):
     q.add_argument("--fill",action="store_true",help="仅回写原生重铺铜结果")
 
 def main():
+    import can_update,interconnect
+    if sys.argv[1:2]==["wifi"]:
+        import wifi
+        return wifi.main(sys.argv[2:])
     ap=argparse.ArgumentParser()
     cmds=ap.add_subparsers(dest="cmd",required=True)
+    cmds.add_parser("wifi",help="筛选常见 Wi-Fi 模块和开发板，wifi --help 查看筛选条件")
+    can_update.register(cmds)
+    interconnect.register(cmds)
     q=cmds.add_parser("select")
     q.add_argument("config",nargs="?",type=Path,default=BENCH)
     q=cmds.add_parser("build")
@@ -254,13 +265,17 @@ def main():
     q.add_argument("--reroute",action="store_true",help="先删除临时副本的铜缓存，验证自动布线")
     q=cmds.add_parser("console")
     q.add_argument("--port",type=int,default=8765)
-    q.add_argument("--bridge",help="Pico W 的内网 IP，省略则离线模拟")
+    q.add_argument("--bridge",help="Pico W 内网 IP[:8766–8769]，默认 J1，省略参数则离线模拟")
     q.add_argument("--take",action="store_true",help="45 秒循环录屏脚本，仅模拟")
     cmds.add_parser("route",help="改动布局或网络后重新布线，独立检查通过才保存")
     cmds.add_parser("probe",help="检测嘉立创 EDA 客户端，将本机版本的格式定义存到 output/.work/eda.json")
     cmds.add_parser("subtitles",help="从 output/media/分镜.md 生成同目录 SRT")
     cmds.add_parser("test",help="运行项目自检")
     args=ap.parse_args()
+    if args.cmd=="can-check":
+        can_update.run(args)
+    if args.cmd=="link":
+        interconnect.run(args)
     if args.cmd=="select":
         print(summary(read(args.config)))
     if args.cmd=="build":

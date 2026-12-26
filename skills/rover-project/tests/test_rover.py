@@ -261,7 +261,7 @@ class Scenarios(unittest.TestCase):
 class Hardware(unittest.TestCase):
     def test_contract_keeps_the_mechanical_interface(self):
         size,holes,parts=boards.core()
-        self.assertEqual((size,holes,boards.HOST,boards.HEADER),((100,76),[(5,5),(95,5),(5,71),(95,71)],("GND","HOST_TX","HOST_RX","GND"),(50,5)))
+        self.assertEqual((size,holes,boards.HOST,boards.HEADER),((100,76),[(5,5),(95,5),(5,71),(95,71)],("LINK_5V","GND","HOST_TX","GND","HOST_RX"),(50,5)))
         self.assertEqual(boards.dock()[:2],((132,76),holes))
         for name,d in boards.boards().items():
             pins=Counter(n for p in d["board"][2] for _,n in p.pins if n)
