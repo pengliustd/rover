@@ -8,4 +8,4 @@
 - 控制、日志、复现和台架验证见 [rover-bench](skills/rover-bench/SKILL.md)。
 - 录屏、口播、分镜和字幕见 [rover-media](skills/rover-media/SKILL.md)。
 
-[任务书](skills/rover-project/references/四轮差速智能移动底盘-项目目标简述.txt)与所有复用逻辑放 skills，交付物和生成文件放 output。当前版本为 output/hardware/A1，主控 STM32H723VGT6，型号与参数均待用户确认，A0 保留作对照。将仿真、编辑器检查、台架实测与正式装车分开报告。
+[任务书](skills/rover-project/references/四轮差速智能移动底盘-项目目标简述.txt)与所有复用逻辑放 skills，交付物和生成文件放 output。只维护 output/hardware 下的一套 Core 和 Dock，历史由 Git 管理。两板均做四层，主控 STM32H723VGT6 与样例参数待用户确认。使用项目内 Python 和嘉立创专业版复核网表、层叠、DRC、飞线与器件 3D。将仿真、编辑器检查、台架实测与正式装车分开报告。

@@ -1,0 +1,64 @@
+{
+  "board": "Dock",
+  "client": "4.1.140",
+  "format_files": 3,
+  "components": 15,
+  "pins": 68,
+  "mismatches": [],
+  "sch_drc": {},
+  "sch_details": [],
+  "pcb_drc": {},
+  "pcb_state": "passed",
+  "ratlines": 0,
+  "copper_layers": [
+    1,
+    15,
+    16,
+    2
+  ],
+  "thickness_mil": 63.235,
+  "poured": 4,
+  "session_closed": true,
+  "models": 11,
+  "failures": [],
+  "gerber": [
+    "TopLayer.GTL",
+    "InnerLayer1.G1",
+    "InnerLayer2.G2",
+    "BottomLayer.GBL"
+  ],
+  "placements": 15,
+  "npth": 4,
+  "via_drills": 108,
+  "step_parts": 11,
+  "python": {
+    "components": 15,
+    "pins": 68,
+    "layers": 4,
+    "stackup": [
+      1,
+      15,
+      16,
+      2
+    ],
+    "pours": 4,
+    "split_crossings": [],
+    "nets": 10,
+    "min_gap": 0.161,
+    "tracks": 63,
+    "vias": 108,
+    "planes": {
+      "GND": {
+        "layer": 15,
+        "open": 98.1,
+        "islands": 1
+      },
+      "3V3": {
+        "layer": 16,
+        "open": 96.8,
+        "islands": 1
+      }
+    },
+    "fitted_models": 11
+  }
+}

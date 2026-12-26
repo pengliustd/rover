@@ -1,4 +1,4 @@
-"""Exact geometry and connectivity audit. Shares no code or data structure with the router."""
+"""Independent pad/track geometry and connectivity audit, with raster estimates for planes."""
 from math import hypot
 from collections import defaultdict
 RULE=dict(clearance=.1521,edge=.3,hole=.3,npth=.2,width=.15,ring=.13,screw=3.2)
@@ -21,31 +21,48 @@ def gap(p,q):
     c=((x0,y0),(x1,y0),(x1,y1),(x0,y1)); return min(segseg(a,b,c[i],c[(i+1)%4]) for i in range(4))-p[5]
 def box(s):
     return (s[1],s[2],s[3],s[4]) if s[0]=="R" else (min(s[1],s[3])-s[5],min(s[2],s[4])-s[5],max(s[1],s[3])+s[5],max(s[2],s[4])+s[5])
+def pad_shape(x,y,w,h,kind):
+    """Cardinal rotations have already been applied to the width and height."""
+    if kind=="RECT": return ("R",x-w/2,y-h/2,x+w/2,y+h/2)
+    if kind=="OVAL" or (kind=="ELLIPSE" and abs(w-h)<1e-6):
+        r=min(w,h)/2
+        dx,dy=w/2-r,h/2-r
+        return ("S",x-dx,y-dy,x+dx,y+dy,r)
+    raise ValueError(f"不支持的焊盘轮廓 {kind} {w}×{h} mm")
 def within(poly,x,y):
     c=False
     for (a,b),(e,f) in zip(poly,poly[1:]+poly[:1]):
         if (b>y)!=(f>y) and x<(e-a)*(y-b)/(f-b)+a: c=not c
     return c
 
-def audit(size,holes,parts,padsof,lines,vias,zones,npth=(),drill=.305,dia=.61):
-    """lines: net,layer(1|2),x,y,u,v,w   vias: net,x,y   returns list of problems and facts"""
+def audit(size,holes,parts,padsof,lines,vias,zones,npth=(),drill=.305,dia=.61,*,pad_types=None,regions=()):
+    """lines: net,layer(1|2),x,y,u,v,w   vias: net,x,y[,drill,dia]"""
     bad=[]; items=[]; bores=[]
     for p in parts:
         for num,_,net,x,y,w,h,d in padsof(p):
             ref=p.ref+"."+num
-            for z in ((1,2,15,16) if d else (1,)): items.append((z,net,("R",x-w/2,y-h/2,x+w/2,y+h/2),ref))
+            # Solver inputs have no explicit shape. Rover through-hole pin 1 is square.
+            kind=pad_types[ref] if pad_types is not None else ("OVAL" if d and num!="1" else "RECT")
+            shape=pad_shape(x,y,w,h,kind)
+            for z in ((1,2,15,16) if d else (1,)): items.append((z,net,shape,ref))
             if d:
                 bores.append((x,y,d/2,ref)); 
                 if (min(w,h)-d)/2<RULE["ring"]: bad.append(("ring",ref))
     for i,(net,z,x,y,u,v,w) in enumerate(lines):
         items.append((z,net,("S",x,y,u,v,w/2),f"track{i}"))
         if w<RULE["width"]-1e-6: bad.append(("width",net,w))
-    for i,(net,x,y) in enumerate(vias):
-        for z in (1,2,15,16): items.append((z,net,("S",x,y,x,y,dia/2),f"via{i}"))
-        bores.append((x,y,drill/2,f"via{i}"))
+    for i,(net,x,y,*dims) in enumerate(vias):
+        bore,outer=dims or (drill,dia)
+        if bore<.3-1e-6 or (outer-bore)/2<RULE["ring"]-1e-6:
+            bad.append(("via size",f"via{i}",net,round(bore,4),round(outer,4)))
+        for z in (1,2,15,16): items.append((z,net,("S",x,y,x,y,outer/2),f"via{i}"))
+        bores.append((x,y,bore/2,f"via{i}"))
+    keepouts=[(zs,("R",x,y-h,x+w,y),label) for zs,x,y,w,h,label in regions]
     grid=defaultdict(list); low=9
     for k,(z,net,s,_) in enumerate(items):
         x0,y0,x1,y1=box(s)
+        for layers,rect,label in keepouts:
+            if z in layers and gap(s,rect)<=0: bad.append(("keepout",label,z,items[k][3],net))
         if min(x0,y0,size[0]-x1,size[1]-y1)<RULE["edge"] and not items[k][3].startswith("J19.1"): bad.append(("edge",items[k][3],net))
         for i in range(int((x0-.2)//2),int((x1+.2)//2)+1):
             for j in range(int((y0-.2)//2),int((y1+.2)//2)+1): grid[z,i,j].append(k)
@@ -77,17 +94,22 @@ def audit(size,holes,parts,padsof,lines,vias,zones,npth=(),drill=.305,dia=.61):
     for i,(x,y,r,a) in enumerate(bores):
         for u,v,q,b in bores[:i]:
             if hypot(x-u,y-v)-r-q<RULE["hole"]-1e-6: bad.append(("holes",a,b,round(hypot(x-u,y-v)-r-q,3)))
-    # inner copper: flood each zone on a 0.2 mm raster with real antipads
+    # Approximate plane connectivity on a 0.2 mm raster after antipad subtraction.
     slivers={}
     for z,net,poly in zones:
-        S=.2; X=[q[0] for q in poly]; Y=[q[1] for q in poly]; nx,ny=int((max(X)-min(X))/S)+1,int((max(Y)-min(Y))/S)+1
-        free={(i,j) for i in range(nx) for j in range(ny) if within(poly,min(X)+i*S+.01,min(Y)+j*S+.01)}; full=len(free)
-        for k,(l,n,s,ref) in enumerate(items):
-            if l!=z or n==net: continue
-            x0,y0,x1,y1=box(s); m=.25
-            for i in range(int((x0-m-min(X))/S),int((x1+m-min(X))/S)+2):
-                for j in range(int((y0-m-min(Y))/S),int((y1+m-min(Y))/S)+2):
-                    if gap(s,("S",min(X)+i*S,min(Y)+j*S,min(X)+i*S,min(Y)+j*S,0))<m: free.discard((i,j))
+        S=.2; X,Y=zip(*poly)
+        ox,oy=min(X)+.01,min(Y)+.01
+        nx,ny=int((max(X)-min(X))/S)+1,int((max(Y)-min(Y))/S)+1
+        free={(i,j) for i in range(nx) for j in range(ny) if within(poly,ox+i*S,oy+j*S)}; full=len(free)
+        obstacles=[s for l,n,s,_ in items if l==z and n!=net]
+        obstacles.extend(("S",x,y,x,y,1.6) for x,y in holes)
+        obstacles.extend(("S",x,y,x,y,d/2) for x,y,d in npth)
+        obstacles.extend(s for layers,s,_ in keepouts if z in layers)
+        for s in obstacles:
+            x0,y0,x1,y1=box(s); m=.254
+            for i in range(int((x0-m-ox)/S),int((x1+m-ox)/S)+2):
+                for j in range(int((y0-m-oy)/S),int((y1+m-oy)/S)+2):
+                    if gap(s,("S",ox+i*S,oy+j*S,ox+i*S,oy+j*S,0))<m: free.discard((i,j))
         comp={}; 
         for c in free:
             if c in comp: continue
@@ -99,10 +121,11 @@ def audit(size,holes,parts,padsof,lines,vias,zones,npth=(),drill=.305,dia=.61):
         anchor={}
         for k,(l,n,s,ref) in enumerate(items):
             if l!=z or n!=net: continue
-            x0,y0,x1,y1=box(s); c=(round(((x0+x1)/2-min(X))/S),round(((y0+y1)/2-min(Y))/S))
+            x0,y0,x1,y1=box(s); c=(round(((x0+x1)/2-ox)/S),round(((y0+y1)/2-oy)/S))
             if c in comp:
                 a=anchor.setdefault(comp[c],k); parent[find(k)]=find(a)
-        slivers[net]=dict(open=round(100*len(free)/full,1),islands=len(anchor))
+        if len(anchor)!=1: bad.append(("plane islands",z,net,len(anchor)))
+        slivers[net]=dict(layer=z,open=round(100*len(free)/full,1) if full else 0,islands=len(anchor))
     nets=defaultdict(set)
     for k,(z,net,s,ref) in enumerate(items):
         if net and not ref.startswith(("track","via")): nets[net].add(find(k))
@@ -115,6 +138,8 @@ def audit(size,holes,parts,padsof,lines,vias,zones,npth=(),drill=.305,dia=.61):
     live={find(k) for k,(z,n,s,ref) in enumerate(items) if not ref.startswith(("track","via"))}
     dead=[ref for k,(z,n,s,ref) in enumerate(items) if ref.startswith("track") and find(k) not in live]
     if dead: bad.append(("floating copper",len(dead),dead[:4]))
+    dead=[(ref,n) for k,(z,n,s,ref) in enumerate(items) if z==1 and ref.startswith("via") and find(k) not in live]
+    if dead: bad.append(("floating via",len(dead),dead[:4]))
     return bad,dict(nets=len(nets),min_gap=round(low,3),tracks=len(lines),vias=len(vias),planes=slivers)
 
 def placement(size,holes,parts,extent,open_edge=("USBC16","PICO40"),margin=.1):

@@ -1,5 +1,5 @@
 {
-  "revision": "A0",
+  "platform": "h723",
   "confirmed": false,
   "mode": "pwm",
   "motors": "4 x 24V brushed gearmotor, example only",
@@ -20,8 +20,8 @@
   "reused": ["frame","motor","wheel","battery","encoder"],
   "costs_cny": {
     "frame":[1,260], "wheel":[4,32], "motor":[4,95], "encoder":[4,22],
-    "battery":[1,380], "driver":[4,92], "core":[1,148],
+    "battery":[1,380], "driver":[4,92], "core":[1,300],
     "shunt":[1,35], "dc_dc":[1,38], "protection_wiring":[1,96],
-    "computer":[1,320], "dock":[1,68]
+    "computer":[1,320], "dock":[1,75]
   }
 }

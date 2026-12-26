@@ -1,5 +1,5 @@
 {
-  "revision": "A1",
+  "platform": "h723",
   "confirmed": false,
   "motor_count": 4,
   "feedback": ["wheel_rpm", "power", "imu"],

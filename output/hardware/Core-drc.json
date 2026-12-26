@@ -1,0 +1,85 @@
+{
+  "board": "Core",
+  "client": "4.1.140",
+  "format_files": 3,
+  "components": 130,
+  "pins": 520,
+  "mismatches": [],
+  "sch_drc": {
+    "warn/ATTRMATCHCODE": 1
+  },
+  "sch_details": [
+    {
+      "rule": "ATTRMATCHCODE",
+      "refs": [
+        "U1",
+        "U2",
+        "U6",
+        "U7",
+        "U8",
+        "U9",
+        "U4",
+        "U10"
+      ]
+    }
+  ],
+  "pcb_drc": {},
+  "pcb_state": "passed",
+  "ratlines": 0,
+  "copper_layers": [
+    1,
+    15,
+    16,
+    2
+  ],
+  "thickness_mil": 63.235,
+  "poured": 5,
+  "session_closed": true,
+  "models": 123,
+  "failures": [],
+  "gerber": [
+    "TopLayer.GTL",
+    "InnerLayer1.G1",
+    "InnerLayer2.G2",
+    "BottomLayer.GBL"
+  ],
+  "placements": 130,
+  "npth": 6,
+  "via_drills": 403,
+  "step_parts": 123,
+  "python": {
+    "components": 130,
+    "pins": 520,
+    "layers": 4,
+    "stackup": [
+      1,
+      15,
+      16,
+      2
+    ],
+    "pours": 5,
+    "split_crossings": [],
+    "nets": 117,
+    "min_gap": 0.154,
+    "tracks": 833,
+    "vias": 403,
+    "planes": {
+      "GND": {
+        "layer": 15,
+        "open": 94.6,
+        "islands": 1
+      },
+      "3V3": {
+        "layer": 16,
+        "open": 91.7,
+        "islands": 1
+      },
+      "5V": {
+        "layer": 16,
+        "open": 90.5,
+        "islands": 1
+      }
+    },
+    "fitted_models": 123
+  }
+}

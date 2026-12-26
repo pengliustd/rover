@@ -3,8 +3,10 @@ __pycache__/
 *.mpy
 wifi_local.py
 *.log
-/output/hardware/replay/
+/output/hardware/tmp*/
 /output/hardware/*/tmp*/
 /output/logs/
 /output/.work/
 rover.csv
+/skills/runtime/python/
+/skills/runtime/.build-*/

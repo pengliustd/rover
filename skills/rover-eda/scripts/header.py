@@ -1,5 +1,5 @@
-"""C header for the A1 firmware, generated from the same contract as the PCB."""
-from a1 import MCU,WHEELS
+"""C header for the MCU firmware, generated from the same contract as the PCB."""
+from boards import MCU,WHEELS
 
 # net: (function, alternate function). Read from ST STM32_open_pin_data 45c0459, GPIO STM32H72_gpio_v1_0.
 AF={"IMU_SCK":("SPI4_SCK",5),"IMU_MISO":("SPI4_MISO",5),"IMU_MOSI":("SPI4_MOSI",5),"I2C_SCL":("I2C1_SCL",4),"I2C_SDA":("I2C1_SDA",4),
@@ -28,10 +28,10 @@ def render(c):
         else: continue
         rows.append(f'  X({net.removeprefix("M_"):<11},{pin[1]},{pin[2:]:>3},{af:>3}, "{f}", {n})')
     can=c.get("can") or {}; enc=c.get("encoder") or {}; out=["/* Generated from skills/rover-eda/scripts. Do not edit, change the contract and rebuild.",
-        "   Pin map only. The A1 firmware has not been ported or run yet. */","#pragma once","",f'#define ROVER_REV "{c["revision"]}"',f'#define ROVER_MODE_{c["mode"].upper()} 1',
+        "   Pin map only. The firmware has not been ported or run yet. */","#pragma once","",f'#define ROVER_MODE_{c["mode"].upper()} 1',
         f'#define ROVER_WHEEL_DIAMETER_MM {c["wheel_mm"]}',f'#define ROVER_TRACK_MM {c["track_mm"]}',f'#define ROVER_RATED_WHEEL_RPM {c["rated_wheel_rpm"]}',f'#define ROVER_ENCODER_CPR_X4 {enc.get("counts_per_rev",0)}',
         f'#define ROVER_PWM_HZ {c.get("pwm_hz",16000)}',f'#define ROVER_CAN_NODES {{{", ".join(map(str,can.get("nodes",[1,2,3,4])))}}}   /* FL FR RL RR */',"#define ROVER_HSE_HZ 25000000",f"#define ROVER_FDCAN_KERNEL_HZ {CLOCK}",""]
     for label,rate,tq in (("125K",125000,80),("250K",250000,80),("500K",500000,80),("1M",1000000,80),("DATA_2M",2000000,40),("DATA_5M",5000000,16)):
         p,a,b=timing(rate,tq); out.append(f"#define ROVER_FDCAN_{label} {{{p}, {a}, {b}, {min(b,16)}}}   /* prescaler, seg1, seg2, sjw */")
-    out+=["","/* X(name, port, pin, alternate function or -1, function, LQFP100 pin) */","#define ROVER_A1_PINS(X) \\"," \\\n".join(rows),""]
+    out+=["","/* X(name, port, pin, alternate function or -1, function, LQFP100 pin) */","#define ROVER_PINS(X) \\"," \\\n".join(rows),""]
     return "\n".join(out)

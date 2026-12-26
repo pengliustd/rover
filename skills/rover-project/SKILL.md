@@ -16,6 +16,8 @@ description: 在 Rover 项目每轮对话中读取和维护用户的持续要求
 
 ## 项目入口
 
+只保留 `output/hardware/Core` 与 `output/hardware/Dock` 这一套工程，用 Git 查历史。两板都要四层。Windows 使用[项目内 Python](../runtime/README.md)。硬件变更后要验证客户端中的器件 3D、层叠、网表和 DRC。
+
 - [选型](../rover-select/SKILL.md) 管理参数、计算、选型依据与案例。
 - [电路](../rover-eda/SKILL.md) 管理两板生成、复用、接口和防错检查。
 - [嘉立创命令行](../easyeda-cli/SKILL.md) 为官方 Skill，原样保留，更新时整目录替换。

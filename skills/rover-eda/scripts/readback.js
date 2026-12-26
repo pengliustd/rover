@@ -8,12 +8,30 @@ if (!ready) throw Error("Project timeout")
 const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo()
 const boards = await eda.dmt_Pcb.getAllPcbsInfo()
 if (pages.length !== 1 || boards.length !== 1) throw Error("Expected one page and one PCB per project")
-const out = {}
+const out = {version:await eda.sys_Environment.getEditorCurrentVersion()}
+const args=__CLI__.args || {}
+// Base64 keeps the two-board review below the CLI's 8 MiB per-call limit.
+async function bytes(f) {
+  const data=new Uint8Array(await f.arrayBuffer()), chunks=[]
+  for(let i=0;i<data.length;i+=24576)
+    chunks.push(btoa(String.fromCharCode(...data.subarray(i,i+24576))))
+  return chunks.join("")
+}
+async function activate(tab) {
+  if (!tab) throw Error("Open failed")
+  await eda.dmt_EditorControl.activateDocument(tab)
+  if (!await eda.dmt_EditorControl.waitForDocumentReady(tab)) throw Error("Document timeout")
+}
 for (const [key, doc] of [["schematic",pages[0]],["pcb",boards[0]]]) {
   const tab = await eda.dmt_EditorControl.openDocument(doc.uuid)
-  if (!tab || !await eda.dmt_EditorControl.waitForDocumentReady(tab)) throw Error(doc.uuid)
+  await activate(tab)
   const pcb = key === "pcb"
-  if (pcb && __CLI__.args?.pours) out.poured = (await eda.pcb_PrimitivePour.rebuildAllCopperRegions()).length
+  if (pcb) {
+    out.stack=await eda.pcb_Layer.getStackup()
+    out.poured=(await eda.pcb_PrimitivePour.rebuildAllCopperRegions()).length
+    out.models=Object.fromEntries((await eda.pcb_PrimitiveComponent.getAll()).map(c=>
+      [c.getState_Designator(),c.getState_Model3D()?.uuid || ""]))
+  }
   const text = await (pcb ? eda.pcb_Net : eda.sch_Netlist).getNetlist("JLCEDA")
   const parts = {}
   for (const c of Object.values(JSON.parse(text).components)) {
@@ -26,12 +44,28 @@ for (const [key, doc] of [["schematic",pages[0]],["pcb",boards[0]]]) {
   const drc = pcb ? await eda.pcb_Drc.checkDetailed() : await eda.sch_Drc.check(true,false,true)
   if (pcb && drc.failedItems) throw Error("Incomplete DRC")
   out[key] = {parts, drc}
-  if (pcb && __CLI__.args?.preview && drc.state==="passed" && !out.schematic.drc.length) {
+  if (!pcb) continue
+  out.ratlines=(await eda.pcb_Document.getRatlines()).total
+  if (drc.state!=="passed" || out.ratlines) continue
+  if (args.save && !await eda.pcb_Document.save()) throw Error("Save failed")
+  if (args.preview) {
     const fab = await eda.pcb_ManufactureData.getGerberFile("REVIEW_ONLY")
     const pos = await eda.pcb_ManufactureData.getPickAndPlaceFile("placements","csv","mm")
     if(!fab?.size || !pos?.size) throw Error("No manufacturing data")
-    out.preview = [Array.from(new Uint8Array(await fab.arrayBuffer())),
-                   Array.from(new Uint8Array(await pos.arrayBuffer()))]
+    out.preview = [await bytes(fab),await bytes(pos)]
+    // Read the actual assembly, not just names stored in the source.
+    const step=await eda.pcb_ManufactureData.get3DFile("VERIFY","step",["Component Model"],"Parts",false)
+    if (!step?.size) throw Error("No STEP assembly")
+    const text=await step.text()
+    out.step=(text.match(/PRODUCT\('[^']+/g)||[]).map(row=>row.slice(9).split("~"))
+      .filter(fields=>fields.length>3).map(fields=>fields[0])
+    const view=await eda.dmt_EditorControl.openPcb3DPreview(tab)
+    await activate(view)
+    // The document ready signal precedes asynchronous model loading.
+    await new Promise(resolve=>setTimeout(resolve,5500))
+    const pic=await eda.dmt_EditorControl.getCurrentRenderedAreaImage(view)
+    if (!pic?.size) throw Error("No 3D screenshot")
+    out.pic=await bytes(pic)
   }
 }
 return out

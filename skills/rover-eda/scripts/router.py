@@ -1,4 +1,4 @@
-"""Two-layer grid router with negotiated congestion, standard library only.
+"""Two outer signal layers with negotiated congestion, standard library only.
 Plane nets drop a via into their inner zone. Hand copper is a fixed obstacle."""
 from heapq import heappush,heappop
 from math import hypot,ceil,floor
@@ -77,6 +77,9 @@ class Board:
         net,x,y,w,h,d=s.pads[ref]; out=[]; m=.06
         for j in range(ceil((y-h/2+m)*G-1e-6),floor((y+h/2-m)*G+1e-6)+1):
             for k in range(ceil((x-w/2+m)*G-1e-6),floor((x+w/2-m)*G+1e-6)+1):
+                # A plated pad's bounding-box corners can be outside the annulus.
+                # Aim at its central disk, also safe for oblong and square pads.
+                if d and hypot(k/G-x,j/G-y)>min(w,h)*.30: continue
                 c=k+j*s.nx; out+=[c,c+s.pl] if d else [c]
         return out
     def search(s,i,src,goal,pres,plane=False,layers=(0,1)):
@@ -169,6 +172,9 @@ class Board:
             n,x,y,pw,ph,d=s.pads[ref]
             if n!=net or (l==2 and not d): return False
             for a,b in zip(pts,pts[1:]):
+                if d:
+                    if ptseg(x,y,*a,*b)<min(pw,ph)/2: return True
+                    continue
                 for t in range(21):
                     u=a[0]+(b[0]-a[0])*t/20; v=a[1]+(b[1]-a[1])*t/20
                     if hypot(max(abs(u-x)-pw/2,0),max(abs(v-y)-ph/2,0))<.05: return True

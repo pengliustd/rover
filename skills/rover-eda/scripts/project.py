@@ -1,9 +1,20 @@
-"""EasyEDA Pro 4.1 folder project writer for the A1 boards: stackup, pours, rules, grouped schematic, silkscreen."""
+"""EasyEDA Pro 4.1 folder project writer for both boards: stackup, pours, rules, grouped schematic, silkscreen."""
 import csv,json,uuid
+from pathlib import Path
 from math import hypot
-import a1
+import boards
+import step_models
 from eprj import Stream,dump,mil,write,json_file,font
 
+LIB=json.loads((Path(__file__).resolve().parents[1]/"references/models.json").read_bytes())
+def model_attrs(p):
+    key=step_models.model(p)
+    if not key: return {}
+    ref=LIB["models"][key]
+    return {"3D Model":ref["uuid"]+"|"+LIB["library"],"3D Model Title":ref["title"],
+            "3D Model Transform":ref["transform"],"Height":f"{step_models.height(p)}mm"}
+
+# Keep the legacy UUID namespace stable so the editor can track existing objects.
 def uid(*f): return uuid.uuid5(uuid.NAMESPACE_URL,"rover-a1/"+"/".join(map(str,f))).hex[:16]
 def ident(p): return "1"+uid("part",p.ref)[1:]          # numeric first digit, see case E01
 def kind(p):
@@ -19,7 +30,9 @@ def keys(p):
 def common(p):
     sym,fp,_=keys(p); d={"Symbol":sym,"Footprint":fp,"Name":p.value,"Value":p.value,"Manufacturer Part":p.value,
        "Add into BOM":"yes" if p.fit else "no","Convert to PCB":"yes"}
-    if p.lcsc: d.update({"Supplier":"LCSC","Supplier Part":p.lcsc})
+    if p.lcsc:
+        dev=LIB["devices"][p.lcsc]
+        d.update({"Supplier":"LCSC","Supplier Part":p.lcsc,"Manufacturer Part":dev["mpn"],"Manufacturer":dev["manufacturer"]})
     return d
 def links(p):
     out={}
@@ -75,7 +88,7 @@ def symbol(s,p):
 def arrange(name,parts):
     """Shelf-pack each functional block, then stack blocks in columns. Returns part positions, frames and page size."""
     by={p.ref:p for p in parts}; frames=[]; pos={}; colw=940; gap=30; heights=[90,90,90] if name=="Core" else [90]
-    blocks=a1.BLOCKS[name]; listed=[r for _,b in blocks for r in b.split()]
+    blocks=boards.BLOCKS[name]; listed=[r for _,b in blocks for r in b.split()]
     if sorted(listed)!=sorted(by): raise ValueError("schematic blocks do not list every part once: "+str(set(listed)^set(by)))
     for title,refs in blocks:
         col=heights.index(min(heights)); X=40+col*(colw+gap); Y=heights[col]; x,y,row=20,46,0
@@ -83,14 +96,14 @@ def arrange(name,parts):
             p=by[r]; H=hot(p); w,h=(300,max(v for _,v,_ in H.values())+58) if kind(p)=="BOX" else (228,48)
             if row and kind(p)!="BOX" and row>48: x,y,row=20,y+row,0
             if x+w>colw-10: x,y,row=20,y+row,0
-            pos[r]=(X+x+w//2,Y+y+(14 if kind(p)=="BOX" else 8)); x+=w; row=max(row,h)
+            pos[r]=(10*round((X+x+w//2)/10),10*round((Y+y+(14 if kind(p)=="BOX" else 8))/10)); x+=w; row=max(row,h)
         end=y+row+8; frames.append((title,X,Y,X+colw,Y+end)); heights[col]+=end+gap
     return pos,frames,(40+len(heights)*(colw+gap)+10,max(heights)+70)
 def schematic(s,name,parts,page,sch):
     pos,frames,(W,H)=arrange(name,parts)
     s.doc("SCH_PAGE",page,"Circuit",schematic=sch,zIndex=1); s.add("CANVAS","CANVAS",originX=0,originY=0); rect(s,10,10,W,H,2)
     def text(x,y,v,size,align="LEFT_MIDDLE"): s.add("TEXT",x=x,y=y,zIndex=s.ticket,value=v,locked=False,**font(size,align))
-    text(40,44,"ROVER  "+name.upper()+"  A1",26); text(40,72,"Engineering sample, not fabricated. Nets join by name. Power enters at J2 (regulated 5 V only)." if name=="Core" else "Debug base for ROVER CORE A1. Remove for vehicle use.",11)
+    text(40,44,"ROVER  "+name.upper(),26); text(40,72,"Engineering sample, not fabricated. Nets join by name. Power enters at J2 (regulated 5 V only)." if name=="Core" else "Debug base for ROVER CORE. Remove for vehicle use.",11)
     text(W-20,H-20,"github.com/pengliustd/rover   units 0.01 inch",10,"RIGHT_MIDDLE")
     for title,x,y,u,v in frames: rect(s,x,y,u,v,1,"#8899AA"); text(x+12,y+18,title,14)
     for n,p in enumerate(parts,1):                          # emission order defines the channel ids
@@ -110,7 +123,7 @@ def schematic(s,name,parts,page,sch):
 # ---------------------------------------------------------------- footprints
 def silk(pk):
     """Polylines and pin-1 dots at angle 0, clear of copper."""
-    L=a1.lands(pk); q=lambda x,y:[[(-x,y),(x,y)],[(-x,-y),(x,-y)]]
+    L=boards.lands(pk); q=lambda x,y:[[(-x,y),(x,y)],[(-x,-y),(x,-y)]]
     if pk in("R0603","C0603","LED0603","C0805","C1206","R1206","F1206","SMA","IND4030"):
         dx,_,w,h,_=L[1]; e=q(max(dx-w/2-.15,.2),max(h/2,2.0 if pk=="IND4030" else 0)+.16)
         return e+([[(-dx-w/2-.2,-h/2),(-dx-w/2-.2,h/2)]] if pk in("LED0603","SMA") else []),[]
@@ -120,7 +133,7 @@ def silk(pk):
         x=abs(L[0][0])-L[0][2]/2-.17; y=max(abs(v[1])+v[3]/2 for v in L)+.22; return q(max(x,.15),y),[(L[0][0],L[0][1]+L[0][3]/2+.35)]
     if pk=="SOT23": return q(.15,1.55),[(-.94,1.6)]
     if pk=="XTAL3225": return [[(-2,-1.65),(2,-1.65),(2,1.65),(-2,1.65),(-2,-1.65)]],[(-2.4,-1.2)]
-    if pk.startswith("XH"): a,b,c,d=a1.BODY[pk]; return [[(a,b),(c,b),(c,d),(a,d),(a,b)]],[]   # pin 1 is the square pad, every pin is named on the board
+    if pk.startswith("XH"): a,b,c,d=boards.BODY[pk]; return [[(a,b),(c,b),(c,d),(a,d),(a,b)]],[]   # pin 1 is the square pad, every pin is named on the board
     if pk.startswith("HDR"): e=len(L)*1.27; return [[(-e,-1.27),(e,-1.27),(e,1.27),(-e,1.27),(-e,-1.27)],[(-e+2.54,-1.27),(-e+2.54,1.27)]],[]
     if pk=="TS1187A": return q(2.1,2.65),[]
     if pk=="USBC16": return [[(sx*4.6,.1),(sx*4.6,1.75)] for sx in(-1,1)],[]
@@ -140,14 +153,14 @@ def pad(s,num,x,y,w,h,d,plated=True):
 def hole(s,x,y,d):
     s.add("FILL",groupId=0,netName="",layerId=12,width=.2,fillStyle="SOLID",path=[["CIRCLE",mil(x),mil(y),mil(d/2)]],locked=False,zIndex=s.ticket,isBridgingCopper=False,networkList=[],refs=[])
 def footprint(s,p,npth):
-    s.doc("FOOTPRINT",keys(p)[1],p.package,description="ROVER A1, land pattern checked against KiCad a2aff25",tags=[])
+    s.doc("FOOTPRINT",keys(p)[1],p.package,description="ROVER, land pattern checked against KiCad a2aff25",tags=[])
     s.add("CANVAS","CANVAS",originX=0,originY=0,unit="mm",gridXSize=5,gridYSize=5,snapXSize=1,snapYSize=1,gridType="NONE",multiGridType="NONE",highlightValue=.5,layerBrightness="NORMAL")
-    L=a1.lands(p.package)
+    L=boards.lands(p.package)
     for i,item in enumerate(L,1): pad(s,str(i),*item)
     if p.package=="USBC16":
-        for x,y,d in npth: hole(s,*a1.turn(x-p.xy[0],y-p.xy[1],-p.angle),d)
+        for x,y,d in npth: hole(s,*boards.turn(x-p.xy[0],y-p.xy[1],-p.angle),d)
     a=max(abs(x)+w/2 for x,y,w,h,d in L); b=max(abs(y)+h/2 for x,y,w,h,d in L); box=(-a,-b,a,b)
-    if p.package in a1.BODY: c=a1.BODY[p.package]; box=(min(-a,c[0]),min(-b,c[1]),max(a,c[2]),max(b,c[3]))
+    if p.package in boards.BODY: c=boards.BODY[p.package]; box=(min(-a,c[0]),min(-b,c[1]),max(a,c[2]),max(b,c[3]))
     x0,y0,x1,y1=box; e=.1; shape(s,48,line_path([(x0-e,y0-e),(x1+e,y0-e),(x1+e,y1+e),(x0-e,y1+e),(x0-e,y0-e)]),5)
     lines,dots=silk(p.package)
     for pts in lines: shape(s,3,line_path(pts))
@@ -157,7 +170,7 @@ def footprint(s,p,npth):
 def rules(s,layers):
     def rule(k,n,c): s.add("RULE",dump(["RULE",k,n]),ruleState="DEFAULT",ruleContext=c)
     one=lambda **k:dict(isOpen=True,content=[dict(layerId=1,**k)]); spoke=dict(connType="DIVERGENCE",spoSpac=10,spoWidth=10,spoAng=90); a=5.9843
-    s.add("RULE_TEMPLATE","RULE_TEMPLATE",name=f"ROVER A1 {layers} layers, JLC process")
+    s.add("RULE_TEMPLATE","RULE_TEMPLATE",name=f"ROVER {layers} layers, JLC process")
     m=[[a]*(i+1) for i in range(7)]+[[10]*8,[11.811]+[6]*6+[10,6],[6]*7+[10,11.811,6],[6]*7+[10,6,6,6],[11.8]*7+[10]+[11.8]*3,[6.929]*7+[10]+[6.929]*4]
     rule("SAFE","copperThickness1oz",dict(unit="mm",isForAll="ALL",safeSpacing=[dict(layerId=1,isOpen=True,content=m,columnNames=[])]))
     rule("OTHER","otherClearance",dict(unit="mm",deviceClearance=0,thru2SmdClearance=0,holeClearance=11.811))
@@ -186,7 +199,7 @@ def text(s,x,y,size,origin="C",angle=0,**d):
 def width(t,size): return len(t)*size*.0254*.74
 def designators(size,holes,parts,fixed):
     """Pick a free spot for every reference. Returns ref -> (x,y,height mil) or None when nothing fits."""
-    H=30; hard=[(k[3]-k[5]/2,k[4]-k[6]/2,k[3]+k[5]/2,k[4]+k[6]/2) for p in parts for k in a1.pads(p)]; bodies=[a1.extent(p,.02) for p in parts]; used=[]
+    H=30; hard=[(k[3]-k[5]/2,k[4]-k[6]/2,k[3]+k[5]/2,k[4]+k[6]/2) for p in parts for k in boards.pads(p)]; bodies=[boards.extent(p,.02) for p in parts]; used=[]
     for t,x,y,h,o in fixed: w=width(t,h); x0=x-w/2 if o=="C" else x; used.append((x0-.1,y-h*.0127-.1,x0+w+.1,y+h*.0127+.1))
     hit=lambda a,b:a[0]<b[2] and b[0]<a[2] and a[1]<b[3] and b[1]<a[3]; out={}
     for p,e in sorted(zip(parts,bodies),key=lambda q:-(q[1][2]-q[1][0])*(q[1][3]-q[1][1])):
@@ -202,7 +215,7 @@ def designators(size,holes,parts,fixed):
             out[p.ref]=(round(x,3),round(y,3),H); used.append(b); break
     return out
 def generate(root,name,copper=None):
-    copper=copper or a1.saved(name); d=a1.boards()[name]; size,holes,parts=d["board"]; folder=root/name; b,sch,page,pcb=[uid(name,t) for t in("board","sch","page","pcb")]
+    copper=copper or boards.saved(name); d=boards.boards()[name]; size,holes,parts=d["board"]; folder=root/name; b,sch,page,pcb=[uid(name,t) for t in("board","sch","page","pcb")]
     prof=dict(boards={b:dict(uuid=b,title=name,zIndex=1)},schematics={sch:dict(uuid=sch,name=name,board=b,source="")},sheets={page:dict(uuid=page,title="Circuit",schematic_uuid=sch,zIndex=1,source="")},
               pcbs={pcb:dict(uuid=pcb,title=name,board=b,parent_uuid="",source="")},panels={},blockSymbols={},simSchematics={},simulations={})
     who=uid("owner")+uid("project"); prof["owner"]=dict(uuid=who); when="2026-12-26 00:00:00"
@@ -214,13 +227,13 @@ def generate(root,name,copper=None):
         if sym not in used: symbol(S,p)
         for s in (S,L):
             if fp not in used: footprint(s,p,d["npth"])
-            if dev not in used: s.doc("DEVICE",dev,p.value,tags=[],images=[],attributes={"Designator":p.ref.rstrip("0123456789")+"?",**common(p)})
+            if dev not in used: s.doc("DEVICE",dev,p.value,tags=[],images=[],attributes={"Designator":p.ref.rstrip("0123456789")+"?",**common(p),**model_attrs(p)})
         used|={sym,fp,dev}
     schematic(S,name,parts,page,sch)
     L.doc("PCB",pcb,name,board=b,parent="",zIndex=1); setup(L,d["layers"]); shape(L,11,["R",0,mil(size[1]),mil(size[0]),mil(size[1]),0,mil(2)],5,"BOARD_OUTLINE",True)
     for i,(x,y) in enumerate(holes,1): pad(L,"H"+str(i),x,y,3.2,3.2,3.2,False)
     for n in sorted({n for p in parts for _,n in p.pins}): L.add("NET",dump(["NET",n]),netType=None,specialColor=None,retLine=True,differentialName=None,isPositiveNet=False,equalLengthGroupName=None)
-    marks=a1.labels(name); spot=designators(size,holes,parts,marks)
+    marks=boards.labels(name); spot=designators(size,holes,parts,marks)
     for n,p in enumerate(parts,1):
         k=ident(p); x,y=map(mil,p.xy); L.add("COMPONENT",k,groupId=0,layerId=1,locked=p.locked,zIndex=L.ticket,x=x,y=y,angle=p.angle,attrs={"Unique ID":f"gge{n}","Channel ID":f"$1I{n}","DeviceName":links(p)["DeviceName"]},footprintPrimitives=True)
         for key,val in {"Designator":p.ref,"Footprint":keys(p)[1],"Device":keys(p)[2],"Name":p.value}.items():
@@ -231,7 +244,7 @@ def generate(root,name,copper=None):
     full=[(.5,.5),(size[0]-.5,.5),(size[0]-.5,size[1]-.5),(.5,size[1]-.5)]
     for o,(z,net,pts) in enumerate([(z,n,q) for z,n,q in d["zones"]]+[(z,n,d.get("outline",full)) for z,n in d["pours"]],1):
         L.add("POUR",groupId=0,netName=net,layerId=z,width=.2,name=f"{net}_{z}",order=o,path=[line_path(pts+pts[:1])],pourType=dict(pourType="SOLID",fineness=8),keepIsland=False,locked=False,zIndex=L.ticket)
-    for zs,x,y,w,h,n in a1.REGIONS[name]:
+    for zs,x,y,w,h,n in boards.REGIONS[name]:
         for z in zs: L.add("REGION",groupId=0,layerId=z,width=.2,prohibitType=["TRACK","VIA","COPPER"],path=[["R",mil(x),mil(y),mil(w),mil(h),0,0]],locked=True,zIndex=L.ticket,regionType="PROHIBIT",name=f"{n}_{z}")
     for t,x,y,h,o in marks: text(L,x,y,h,o,text=t)
     S.save(folder/"sch"/name/"Circuit.esch2"); L.save(folder/"pcb"/(name+".epcb2"))
